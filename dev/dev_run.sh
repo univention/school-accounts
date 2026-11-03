@@ -77,17 +77,10 @@ run_task() {
     exit $?
   fi
   if [[ "$TASK" = "reuse" ]]; then
-    run_command reuse annotate \
-    --copyright="Univention GmbH" \
-    --copyright-style=string-c \
-    --license="AGPL-3.0-only" \
-    --template=univention \
-    --year 2024 \
-    --recursive \
-    --merge-copyrights \
-    --skip-unrecognised \
-    --skip-existing \
-    .
+    run_command pre-commit run \
+    --hook-stage manual \
+    --all-files \
+    reuse-annotate
     exit $?
   fi
   if [[ "$TASK" = "pytest" ]]; then
