@@ -6,7 +6,6 @@ SPDX-PackageName = "UCS@school"
 SPDX-PackageSupplier = "Univention GmbH <info@univention.de>"
 SPDX-PackageDownloadLocation = "https://www.univention.com/products/ucsschool/"
 
-# ENSURE this is in sync with the reuse annotate pre-commit hook
 [[annotations]]
 path = [
     "AGENTS.md",

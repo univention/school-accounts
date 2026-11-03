@@ -71,38 +71,15 @@ repos:
     - id: update-copyright-year
       stages: [ manual ]
 - repo: https://github.com/fsfe/reuse-tool
-  rev: v6.2.0
+  rev: v6.3.0
   hooks:
     - id: reuse
       alias: reuse-annotate
       name: "reuse annotate"
-      args: ["annotate", "-c", "Univention GmbH", "-l", "AGPL-3.0-only", "--skip-unrecognised", "--skip-existing", "--template", "univention"]
+      args: ["annotate", "-c", "Univention GmbH", "-l", "AGPL-3.0-only", "--skip-unrecognised", "--skip-existing", "--skip-global", "--template", "univention"]
       pass_filenames: true
       description: "Annotate all unlicensed files as AGPL-3.0-only with Univention GmbH copyright"
       stages: [manual]
-      # we have to specify everything already covered by REUSE.toml again due to
-      # https://github.com/fsfe/reuse-tool/issues/1190
-      # MAKE SURE THIS IS IN SYNC WITH REUSE.toml
-      # every path below is already licensed via one of:
-      #  - the manual [[annotations]] block at the top of REUSE.toml
-      #  - a dedicated block further down (doc images, spelling wordlists, vendored code)
-      # some are also uncommentable formats (json/csv/svg/png) where reuse-annotate
-      # would otherwise create stray *.license sidecar files instead of skipping
-      exclude: "^renovate[.]json$\
-                |^ty-baseline[.]json$\
-                |^appcenter-management/files/.*[.]json$\
-                |^dev/data/.*[.]json$\
-                |^dev/tests/.*[.]json$\
-                |^dev/tests/.*[.]csv$\
-                |^docs/ucsschool-accounts/spelling_wordlist$\
-                |^docs/ucsschool-accounts/_static/.*[.]pdf$\
-                |^ucsschool-accounts/uv[.]lock$\
-                |^ucsschool-accounts/tests/data/.*[.]json$\
-                |^ucsschool-accounts/ucsschool_accounts/static/vendor/alpine[.]min[.]js$\
-                |^ucsschool-accounts/ucsschool_accounts/static/vendor/htmx[.]min[.]js$\
-                |^ucsschool-accounts/ucsschool_accounts/static/vendor/univention-design-system[.]js$\
-                |^ucsschool-accounts/ucsschool_accounts/static/vendor/univention-design-system[.]css$\
-                "
       language_version: python3.11
     - id: reuse
       alias: reuse-lint
