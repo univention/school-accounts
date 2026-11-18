@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ucsschool-accounts\n"
 "Report-Msgid-Bugs-To: ucsschool-maintainers@univention.de\n"
-"POT-Creation-Date: 2026-11-19 15:33+0000\n"
+"POT-Creation-Date: 2026-12-01 09:56+0000\n"
 "PO-Revision-Date: 2024-03-28 16:54+0100\n"
 "Last-Translator: UCS@school Maintainers <ucsschool-maintainers@univention."
 "de>\n"
@@ -29,6 +29,9 @@ msgstr "Für die folgenden {count} Konten wird ein neues Passwort gesetzt:"
 msgid "A new password will be set for {count} accounts."
 msgstr "Für {count} Konten wird ein neues Passwort gesetzt."
 
+msgid "Account expiration date"
+msgstr "Konto-Ablaufdatum"
+
 msgid "Activated"
 msgstr "Aktiviert"
 
@@ -43,6 +46,12 @@ msgstr ""
 "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es später "
 "erneut."
 
+msgid "Apply"
+msgstr "Übernehmen"
+
+msgid "Birthday"
+msgstr "Geburtsdatum"
+
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -54,6 +63,9 @@ msgstr "Klassen & Arbeitsgruppen"
 
 msgid "Close"
 msgstr "Schließen"
+
+msgid "Columns"
+msgstr "Spalten"
 
 msgid ""
 "Could not be confirmed - the password may have been changed. Please check "
@@ -74,6 +86,9 @@ msgid ""
 msgstr ""
 "Unterschiedliche Rollen werden üblicherweise getrennt zurückgesetzt – meist "
 "ist ein Filter zu weit gefasst oder ein Kästchen zu viel angehakt."
+
+msgid "Email"
+msgstr "E-Mail"
 
 msgid "Enter password…"
 msgstr "Passwort eingeben…"
@@ -111,11 +126,17 @@ msgstr "Erziehungsberechtigter"
 msgid "Log in again"
 msgstr "Erneut anmelden"
 
+msgid "Must change password"
+msgstr "Passwortänderung erforderlich"
+
 msgid "Never authenticated."
 msgstr "Nie authentifiziert."
 
 msgid "New password"
 msgstr "Neues Passwort"
+
+msgid "No"
+msgstr "Nein"
 
 msgid "No classes or work groups found."
 msgstr "Keine Klassen oder Arbeitsgruppen gefunden."
@@ -168,8 +189,11 @@ msgstr "Schulzugänge"
 msgid "School Admin"
 msgstr "Schuladmin"
 
-msgid "Search by first name, last name or username"
-msgstr "Nach Vorname, Nachname oder Benutzername suchen"
+msgid "Search shown names and usernames"
+msgstr "Angezeigte Namen und Benutzernamen durchsuchen"
+
+msgid "Search shown names, usernames and email addresses"
+msgstr "Angezeigte Namen, Benutzernamen und E-Mail-Adressen durchsuchen"
 
 msgid "Select a class or work group to list its users."
 msgstr ""
@@ -278,6 +302,9 @@ msgstr "Gefundene Benutzer: {count}."
 msgid "Work Groups"
 msgstr "Arbeitsgruppen"
 
+msgid "Yes"
+msgstr "Ja"
+
 msgid "You are not allowed to reset the password of these selected users:"
 msgstr ""
 "Sie dürfen das Passwort dieser ausgewählten Benutzer nicht zurücksetzen:"
@@ -324,9 +351,6 @@ msgstr "{count} Benutzer ausgewählt"
 #~ msgid "Back to the list"
 #~ msgstr "Zurück zur Liste"
 
-#~ msgid "Birthday"
-#~ msgstr "Geburtstag"
-
 #~ msgid "Birthday of the user"
 #~ msgstr "Geburtstag des Benutzers"
 
@@ -338,14 +362,8 @@ msgstr "{count} Benutzer ausgewählt"
 #~ msgid "Dismiss"
 #~ msgstr "Schließen"
 
-#~ msgid "Email"
-#~ msgstr "Email"
-
 #~ msgid "Email of the user"
 #~ msgstr "E-Mail des Benutzers"
-
-#~ msgid "Expiration date"
-#~ msgstr "Konto-Ablaufdatum"
 
 #~ msgid "Expiration date of the user"
 #~ msgstr "Konto-Ablaufdatum des Benutzers"
@@ -389,6 +407,9 @@ msgstr "{count} Benutzer ausgewählt"
 
 #~ msgid "Schools"
 #~ msgstr "Schulen"
+
+#~ msgid "Search by first name, last name or username"
+#~ msgstr "Nach Vorname, Nachname oder Benutzername suchen"
 
 #~ msgid "Success"
 #~ msgstr "Erfolg"

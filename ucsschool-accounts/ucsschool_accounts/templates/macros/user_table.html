@@ -35,6 +35,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 </svg>
 {%- endmacro %}
 
+{# The cogwheel on the column menu's button, drawn for the same reason as error_mark():
+   the design system has no icons, and the U+2699 glyph sits where its font puts it,
+   or turns into a colour emoji. Decorative: the button carries the name. #}
+{% macro gear_icon() -%}
+<svg
+  viewBox="0 0 24 24"
+  aria-hidden="true"
+  focusable="false"
+  style="display: block; flex: none; width: 1.125rem; height: 1.125rem; fill: currentColor"
+>
+  <circle cx="12" cy="12" r="6" style="fill: none; stroke: currentColor; stroke-width: 4"/>
+  {% for angle in range(0, 360, 45) -%}
+  <rect x="10.25" y="1.5" width="3.5" height="4.5" rx="0.75" transform="rotate({{ angle }} 12 12)"/>
+  {% endfor -%}
+</svg>
+{%- endmacro %}
+
 {% macro indicator(indicator) -%}
 {%- if indicator.kind == "password_reset_denied" -%}
   {{ error_mark(indicator.label) }}

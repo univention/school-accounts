@@ -87,6 +87,20 @@ the app shows no list.
 The dialog stays open and shows the reason after :guilabel:`New password`,
 so that you can enter a different password.
 
+.. _troubleshooting-must-change-password:
+
+The column *Must change password* is missing
+============================================
+
+The app reads whether a user has to change the password at the next login
+from the UDM property ``pwdChangeNextLogin``.
+The *Kelvin REST API* only exposes it when it's configured to,
+and the menu for the columns doesn't offer the column otherwise.
+To solve the problem, add ``pwdChangeNextLogin`` to the user properties
+in the *Kelvin REST API* file :file:`/etc/ucsschool/kelvin/mapped_udm_properties.json`.
+This also enables the option :guilabel:`User has to change the password at the next login`
+of the password reset.
+
 .. _troubleshooting-security-token:
 
 "Invalid or missing security token"

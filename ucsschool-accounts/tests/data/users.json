@@ -2,6 +2,7 @@
   {
     "attributes": {
       "disabled": false,
+      "email": "max.muster@school1.example.org",
       "first_name": "Max",
       "last_name": "Mustermann",
       "roles": [

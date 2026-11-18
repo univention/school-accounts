@@ -9,7 +9,8 @@ import codecs
 import gc
 import re
 import sys
-from typing import Any, Callable, Coroutine, Generator, cast
+from http.cookies import SimpleCookie
+from typing import TYPE_CHECKING, Any, Callable, Coroutine, Generator, cast
 from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlsplit
 
@@ -50,6 +51,9 @@ if sys.version_info >= (3, 12):
     from typing import override
 else:
     from typing_extensions import override
+
+if TYPE_CHECKING:
+    from http.cookies import Morsel
 
 
 class _StubAuth(FastAPIAuthenticationPort):
@@ -351,7 +355,7 @@ def test_users_list_renders_filter_form(test_client: TestClient):
     assert 'hx-history="false"' in body
     assert response.headers["HX-Push-Url"] == f"{FRONTEND_PREFIX}/users"
     # Empty results table (column headers only) rendered on initial load.
-    assert "<u-table empty" in body
+    assert '<p class="table-hint">' in body
 
 
 def test_users_filters_returns_combined_control_for_school(test_client: TestClient):
@@ -967,6 +971,297 @@ def test_a_role_change_is_answered_with_the_filtered_results_region(test_client:
     assert _rows(body).count('<u-tr role="row">') == 3
 
 
+def _column_headers(body: str) -> list[str]:
+    """The table's column labels, without the select-all checkbox's header."""
+    return re.findall(r'<u-th(?: role="columnheader" direction="none")?>([^<]+)</u-th>', body)
+
+
+def _column_boxes(body: str, checked: bool = False) -> list[str]:
+    pattern = (
+        r'<input type="checkbox" autocomplete="off" class="checkbox checkbox-sm"'
+        r' id="column-\w+" value="(\w+)"'
+    )
+    pattern += " checked" if checked else ""
+    return re.findall(pattern, body)
+
+
+def _shown_columns(body: str) -> str:
+    """What the browser keeps: read from the table, which every listing request swaps."""
+    found = set(re.findall(r'<u-table [^>]*data-columns="([^"]*)"', body))
+    assert len(found) == 1
+    return found.pop()
+
+
+_DEFAULT_HEADERS = ["Last name", "First name", "Username", "Roles", "Activated"]
+_EVERY_COLUMN = [
+    "last_name",
+    "first_name",
+    "username",
+    "email",
+    "roles",
+    "activated",
+    "change_password_on_next_login",
+    "expiration_date",
+    "birthday",
+]
+
+
+@pytest.mark.parametrize("params", [{}, {"school": "school1"}, {"school": "school1", "group": "all"}])
+def test_the_column_menu_offers_every_column_with_the_defaults_ticked(
+    test_client: TestClient, params: dict[str, str]
+):
+    body = _users_page(test_client, "en", **params)
+    assert _column_boxes(body) == _EVERY_COLUMN
+    assert _column_boxes(body, checked=True) == [
+        "last_name",
+        "first_name",
+        "username",
+        "roles",
+        "activated",
+    ]
+    assert _column_headers(body) == _DEFAULT_HEADERS
+    assert _shown_columns(body) == "last_name.first_name.username.roles.activated"
+    start = body.index('id="column-picker"')
+    picker = body[start : body.index("<button", start)]
+    # Only Apply sends the ticks, not each tick on its own.
+    assert 'hx-trigger="click from:#apply-columns"' in picker
+    assert "hx-vals='js:{columns: pickedColumns(this)}'" in picker
+    # Swaps only the rows, like the search box: the same users come back.
+    assert 'hx-include="#listed-filter, #user-search"' in picker
+    assert 'hx-target="#user-rows"' in picker
+    assert 'hx-select="#user-rows > *"' in picker
+    assert 'hx-sync="#results-column:queue last"' in picker
+    # Not the region: marking it hides the rows, which would flicker on every Apply.
+    assert 'hx-indicator="#results-region > progress"' in picker
+    menu = body[start : body.index("</u-hstack>", start)]
+    # Closes the menu by itself; the picker sends the request.
+    assert re.search(
+        r'<button type="button" id="apply-columns" class="btn btn-sm btn-primary"'
+        r' popovertarget="column-menu" popovertargetaction="hide">\s*Apply\s*</button>',
+        menu,
+    )
+    assert 'popovertarget="column-menu"' in menu
+    # Only a cogwheel shows. The name is hidden text, not aria-label, which no
+    # visible text would contain (WCAG's label in name).
+    button = re.search(r'<button([^>]*data-tooltip="Columns"[^>]*)>(.*?)</button>', menu, re.DOTALL)
+    assert button is not None
+    assert "aria-label" not in button[1]
+    assert "<svg" in button[2]
+    assert re.search(r'<span class="sr-only">\s*Columns\s*</span>', button[2])
+    assert '<div id="column-menu" popover class="dropdown"' in menu
+    # Not posted along with the reset form it sits in.
+    assert "name=" not in menu
+
+
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_the_change_on_next_login_column_needs_the_backend_to_expose_the_flag(
+    test_client: TestClient, mocker: MockerFixture, params: dict[str, str]
+):
+    """Kelvin sends pwdChangeNextLogin only where it is mapped, and the column would stay empty."""
+    mocker.patch.object(
+        FileUsersPersistenceAdapter, "supports_password_change_on_next_login", return_value=False
+    )
+    body = _users_page(
+        test_client,
+        "en",
+        columns="email.change_password_on_next_login",
+        **params,
+    )
+    assert _column_boxes(body) == [
+        key for key in _EVERY_COLUMN if key != "change_password_on_next_login"
+    ]
+    assert _column_headers(body) == [*_NAME_HEADERS, "Email"]
+    assert _shown_columns(body) == f"{_NAME_COLUMNS}.email"
+
+
+_NAME_HEADERS = ["Last name", "First name", "Username"]
+_NAME_COLUMNS = "last_name.first_name.username"
+
+
+@pytest.fixture(autouse=True)
+def forget_the_kept_columns(test_client: TestClient) -> Generator[None, None, None]:
+    """The client is shared by the whole session, and keeps the cookies it is sent:
+    an Apply in one test would otherwise decide the columns of every later one."""
+    yield
+    test_client.cookies.delete(routes.COLUMNS_COOKIE_NAME)
+
+
+def _kept(value: str) -> dict[str, str]:
+    return {"Cookie": f"{routes.COLUMNS_COOKIE_NAME}={value}"}
+
+
+def _columns_cookie(response: httpx.Response) -> Morsel[str] | None:
+    cookie: SimpleCookie = SimpleCookie()
+    for value in response.headers.get_list("set-cookie"):
+        cookie.load(value)
+    return cookie.get(routes.COLUMNS_COOKIE_NAME)
+
+
+def test_the_column_menu_opens_on_the_shown_columns(test_client: TestClient):
+    """Checked as markup only; the browser tests run it. The page script holds no
+    column state of its own: the cookie does."""
+    body = _users_page(test_client, "en", school="school1", group="all")
+    assert 'document.addEventListener("beforetoggle"' in body
+    assert "localStorage" not in body
+
+
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_a_page_load_shows_the_kept_columns(test_client: TestClient, params: dict[str, str]):
+    """The cookie comes with the page load, so it needs no second request for them."""
+    response = _users_response(test_client, _kept(f"{_NAME_COLUMNS}.email"), **params)
+    assert _column_headers(response.text) == [*_NAME_HEADERS, "Email"]
+    assert _column_boxes(response.text, checked=True) == [*_NAME_COLUMNS.split("."), "email"]
+    # Already what the cookie holds.
+    assert _columns_cookie(response) is None
+
+
+def test_apply_wins_over_the_kept_columns(test_client: TestClient):
+    response = _users_response(
+        test_client, _kept(f"{_NAME_COLUMNS}.email"), columns="birthday", school="school1", group="all"
+    )
+    assert _column_headers(response.text) == [*_NAME_HEADERS, "Birthday"]
+
+
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_apply_keeps_the_columns_in_a_cookie(test_client: TestClient, params: dict[str, str]):
+    """What was rendered, in the table's order, scoped like the session cookie."""
+    response = _users_response(test_client, None, columns="birthday.email.shoe_size", **params)
+    morsel = _columns_cookie(response)
+    assert morsel is not None
+    assert morsel.value == f"{_NAME_COLUMNS}.email.birthday"
+    assert morsel["path"] == routes.SESSION_COOKIE_PATH
+    assert morsel["max-age"] == str(routes.COLUMNS_COOKIE_MAX_AGE)
+    assert morsel["httponly"] is True
+    assert morsel["samesite"].lower() == "lax"
+    assert bool(morsel["secure"]) is routes.SESSION_COOKIE_SECURE
+
+
+@pytest.mark.parametrize(
+    ("kept", "columns"),
+    [
+        # Apply on the defaults.
+        (f"{_NAME_COLUMNS}.email", "last_name.first_name.username.roles.activated"),
+        # Kept from a release that had other columns.
+        ("shoe_size", None),
+    ],
+)
+def test_the_defaults_delete_the_cookie(test_client: TestClient, kept: str, columns: str | None):
+    """So a release that changes the defaults reaches whoever is on them."""
+    params = {"school": "school1", "group": "all"} | ({"columns": columns} if columns else {})
+    response = _users_response(test_client, _kept(kept), **params)
+    assert _column_headers(response.text) == _DEFAULT_HEADERS
+    morsel = _columns_cookie(response)
+    assert morsel is not None
+    assert morsel.value == ""
+    assert morsel["max-age"] == "0"
+    assert morsel["path"] == routes.SESSION_COOKIE_PATH
+
+
+def test_no_cookie_is_set_for_the_defaults_never_changed(test_client: TestClient):
+    response = _users_response(test_client, None, school="school1", group="all")
+    assert "set-cookie" not in response.headers
+
+
+def test_the_column_menu_is_translated(test_client: TestClient):
+    body = _users_page(test_client, "de", school="school1")
+    picker = body[
+        body.index('id="column-picker"') : body.index("</u-hstack>", body.index('id="column-picker"'))
+    ]
+    assert 'aria-label="Spalten"' in picker
+    assert 'data-tooltip="Spalten"' in picker
+    assert re.search(r'<span class="sr-only">\s*Spalten\s*</span>', picker)
+    assert re.search(r'value="email">\s*E-Mail\s*</label>', picker)
+    assert re.search(r'id="apply-columns"[^>]*>\s*Übernehmen\s*</button>', picker)
+    assert "Angezeigte Namen und Benutzernamen durchsuchen" in body
+
+
+@pytest.mark.parametrize(
+    "columns,headers,shown",
+    [
+        ("email.username", [*_NAME_HEADERS, "Email"], f"{_NAME_COLUMNS}.email"),
+        ("email.birthday", [*_NAME_HEADERS, "Email", "Birthday"], f"{_NAME_COLUMNS}.email.birthday"),
+        ("username", _NAME_HEADERS, _NAME_COLUMNS),
+        # Kept from a release with other columns: the cookie keeps what comes back.
+        ("shoe_size", _DEFAULT_HEADERS, "last_name.first_name.username.roles.activated"),
+        ("", _DEFAULT_HEADERS, "last_name.first_name.username.roles.activated"),
+    ],
+)
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_the_columns_parameter_decides_the_columns(
+    test_client: TestClient, columns: str, headers: list[str], shown: str, params: dict[str, str]
+):
+    response = _users_response(test_client, None, columns=columns, **params)
+    assert _column_headers(response.text) == headers
+    assert _shown_columns(response.text) == shown
+
+
+def test_the_names_are_ticked_and_disabled(test_client: TestClient):
+    """The table always shows them, so the menu offers no way to hide them."""
+    body = _users_page(test_client, "en", school="school1", group="all", columns="email")
+    disabled = re.findall(r'<input type="checkbox" [^>]*value="(\w+)" checked disabled>', body)
+    assert disabled == ["last_name", "first_name", "username"]
+    assert len(re.findall(r'<input type="checkbox" [^>]* disabled>', body)) == 3
+
+
+def test_a_column_change_replaces_the_history_entry(test_client: TestClient):
+    """The columns are not part of the URL, so Apply would push the URL it is on
+    again, and back would seem to do nothing."""
+    headers = {"HX-Request": "true", "HX-Target": "user-rows", "HX-Trigger": "column-picker"}
+    response = _users_response(test_client, headers, columns="email", school="school1", group="all")
+    assert "HX-Push-Url" not in response.headers
+    assert response.headers["HX-Replace-Url"] == f"{FRONTEND_PREFIX}/users?school=school1&group=all"
+
+
+def test_the_columns_stay_out_of_the_pushed_url(test_client: TestClient):
+    """A shared link shows the receiver the columns their own browser keeps."""
+    response = _users_response(test_client, None, columns="email", school="school1", group="all")
+    assert response.headers["HX-Push-Url"] == f"{FRONTEND_PREFIX}/users?school=school1&group=all"
+
+
+@pytest.mark.parametrize(
+    "columns,placeholder",
+    [
+        ("", "Search shown names and usernames"),
+        ("email", "Search shown names, usernames and email addresses"),
+    ],
+)
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_the_search_placeholder_follows_the_columns(
+    test_client: TestClient, columns: str, placeholder: str, params: dict[str, str]
+):
+    """The box carries it on a page load; the table carries it for a swap, which leaves
+    the box as it was."""
+    body = _users_page(test_client, "en", columns=columns, **params)
+    assert re.search(rf'<u-input\s+id="user-search"[^>]*placeholder="{placeholder}"', body)
+    assert re.findall(r'<u-table [^>]*data-search-placeholder="([^"]*)"', body) == [placeholder]
+
+
+def test_the_listing_shows_the_additional_columns(test_client: TestClient):
+    body = _users_page(test_client, "en", school="school1", group="all", columns="username.email")
+    assert "max.muster@school1.example.org" in _rows(body)
+
+
+@pytest.mark.parametrize(
+    "columns,query,listed",
+    [
+        ("username.email", "school1.example", True),
+        # Hidden, so not searched.
+        ("username", "school1.example", False),
+        # Shown without being named, so searched.
+        ("email", "Mustermann", True),
+        ("last_name.username", "Mustermann", True),
+    ],
+)
+def test_a_search_covers_the_shown_columns_only(
+    test_client: TestClient, columns: str, query: str, listed: bool
+):
+    headers = {"HX-Request": "true", "HX-Target": "user-rows", "HX-Trigger": "user-search"}
+    body = _users_response(
+        test_client, headers, school="school1", group="all", q=query, columns=columns
+    ).text
+    assert ("max.muster" in body) is listed
+
+
 def _listed_filter(body: str) -> str:
     return body[body.index('id="listed-filter"') :].split("</div>", 1)[0]
 
@@ -1048,8 +1343,8 @@ def test_users_search_empty_state(test_client: TestClient):
     )
     assert response.status_code == 200
     body = response.text
-    assert 'slot="empty"' in body
-    assert "No users found" in body
+    # After the table, not in it: a CSS table has no colspan.
+    assert body.index("</u-table>") < body.index('<p class="table-hint">No users found.</p>')
 
 
 def test_users_deep_link_to_a_vanished_school_asks_for_a_new_one(test_client: TestClient):
@@ -1525,9 +1820,11 @@ def test_changing_a_filter_starts_a_fresh_selection(test_client: TestClient):
         "#role-filter, #user-search",
         "#role-filter",
     ]
+    # Nor does the column menu's, which narrows the listed table like the search box.
     assert re.findall(r'hx-include="([^"]*)"', selection_form) == [
         "#listed-filter",
         "#filter-form > form, #user-search",
+        "#listed-filter, #user-search",
     ]
     rows = selection_form[selection_form.index("<u-tbody") : selection_form.index("</u-tbody>")]
     assert "checked" not in rows
@@ -2032,6 +2329,14 @@ def test_the_list_says_it_varies_by_the_htmx_target(
     assert {"hx-request", "hx-target"} <= {
         value.strip().lower() for value in response.headers["Vary"].split(",")
     }
+
+
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_the_list_says_it_varies_by_the_kept_columns(test_client: TestClient, params: dict[str, str]):
+    """After an Apply the same URL renders other columns, so an answer cached
+    before it is not one to show again."""
+    response = _users_response(test_client, None, **params)
+    assert "cookie" in {value.strip().lower() for value in response.headers["Vary"].split(",")}
 
 
 def test_a_filter_change_still_rejects_a_group_the_school_lacks(

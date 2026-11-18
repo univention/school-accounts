@@ -40,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
               </u-collapsible>
             </u-vstack>
             {# The placeholder is also the box's accessible name: u-input forwards no aria-label.
+               No swap re-renders the box, so the placeholder comes with the table (data-search-placeholder).
                Typing swaps only #user-rows, so the text, caret and focus survive. hx-preserve keeps
                text typed while a filter change loads.
                hx-select is for a search before a school is chosen, which the route answers with the whole page.
@@ -54,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 name="q"
                 type="search"
                 autocomplete="off"
-                placeholder="{{ _('Search by first name, last name or username') }}"
+                placeholder="{{ view.search_placeholder }}"
                 value="{{ search_query }}"
                 data-searched="{{ search_query.split() | join(' ') }}"
                 hx-on::confirm="abortOutdatedSearch(event)"
@@ -124,6 +125,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             </u-button>
           </u-hstack>
 
+          <u-hstack justify="between" align="center" gap="md">
           {# Lives in this form for its place on the page, but filters like the
              sidebar: a GET takes no enclosing form, so it brings the sidebar's
              school and group itself, and the sidebar brings the role back.
@@ -150,14 +152,68 @@ SPDX-License-Identifier: AGPL-3.0-only
             {% endfor %}
           </u-filter-chips>
 
-          {# A search swaps only this element's contents. The new rows arrive unticked;
-             after-settle, once Alpine has bound them, re-ticks those ticked before.
-             Only a search settles here: a filter change settles on the region it replaces.
-             data-status is what announceSearchResult() reads out. #}
+          {# Not a filter, so no other control includes it: the answer to Apply puts the pick
+             in a cookie, which every later request sends (routes._keep_columns).
+             The design system has no drop-down, so this is the browser's own popover.
+             The ticks take effect only on Apply, which closes the menu; opening it
+             again ticks what is in effect, so a pick left without Apply is dropped.
+             The indicator is the progress bar alone: marking the region hides the rows,
+             though the same users come back with the new columns.
+             Native checkboxes, not u-checkbox, which ignores clicks on its label.
+             None carries a name, or the reset form would post them. #}
+          <div
+            id="column-picker"
+            hx-get="{{ frontend_prefix }}/users"
+            hx-trigger="click from:#apply-columns"
+            hx-vals='js:{columns: pickedColumns(this)}'
+            hx-include="#listed-filter, #user-search"
+            hx-target="#user-rows"
+            hx-select="#user-rows > *"
+            hx-swap="innerHTML"
+            hx-indicator="#results-region > progress"
+            hx-sync="#results-column:queue last"
+          >
+            {# Only an icon shows, so the tooltip names the button for the eye. Its
+               accessible name is hidden text, not aria-label: a name that no visible
+               text of the button contains fails WCAG's label-in-name rule. #}
+            <button
+              type="button"
+              class="btn btn-sm btn-square"
+              popovertarget="column-menu"
+              data-tooltip="{{ _('Columns') }}"
+              style="anchor-name: --column-menu"
+            >
+              {{ table.gear_icon() }}
+              <span class="sr-only">{{ _('Columns') }}</span>
+            </button>
+            <div id="column-menu" popover class="dropdown" style="position-anchor: --column-menu">
+              <fieldset aria-label="{{ _('Columns') }}">
+                {% for option in columns %}
+                {# autocomplete: on a reload, Firefox would restore the previous ticks over the rendered ones. #}
+                <label>
+                  <input type="checkbox" autocomplete="off" class="checkbox checkbox-sm" id="column-{{ option.value }}" value="{{ option.value }}"{% if option.selected %} checked{% endif %}{% if option.disabled %} disabled{% endif %}>
+                  {{ option.label }}
+                </label>
+                {% endfor %}
+              </fieldset>
+              <div class="column-menu-actions">
+                <button type="button" id="apply-columns" class="btn btn-sm btn-primary" popovertarget="column-menu" popovertargetaction="hide">
+                  {{ _('Apply') }}
+                </button>
+              </div>
+            </div>
+          </div>
+          </u-hstack>
+
+          {# A search or a column change swaps only this element's contents. The new rows
+             arrive unticked; after-settle, once Alpine has bound them, re-ticks those
+             ticked before. A filter change settles on the region it replaces instead.
+             data-status is what announceSearchResult() reads out; data-columns names the
+             columns the server rendered, which the column menu ticks when it opens. #}
           <u-vstack id="user-rows" grow scroll style="overflow-x: auto" gap="md" align="stretch" justify="start"
                     hx-on::after-settle="Alpine.$data(this).retick(); announceSearchResult(this)">
           {% if view.rows %}
-          <u-table sticky-header striped role="table" data-status="{{ view.status }}">
+          <u-table sticky-header striped role="table" data-status="{{ view.status }}" data-columns="{{ shown_columns }}" data-search-placeholder="{{ view.search_placeholder }}">
             <u-tr slot="header" role="row">
               <u-th role="columnheader" direction="none">
                 <label for="select-all">
@@ -196,12 +252,13 @@ SPDX-License-Identifier: AGPL-3.0-only
             </u-tbody>
           </u-table>
           {% else %}
-          <u-table empty sticky-header data-status="{{ view.status }}">
+          {# Not u-table's empty slot: it is one table cell, so it fills only the first column. #}
+          <u-table sticky-header data-status="{{ view.status }}" data-columns="{{ shown_columns }}" data-search-placeholder="{{ view.search_placeholder }}">
             <u-tr slot="header" role="row">
               {% for column in view.columns %}<u-th>{{ column.label }}</u-th>{% endfor %}
             </u-tr>
-            <span slot="empty">{{ view.hint or _('No users found.') }}</span>
           </u-table>
+          <p class="table-hint">{{ view.hint or _('No users found.') }}</p>
           {% endif %}
           </u-vstack>
 

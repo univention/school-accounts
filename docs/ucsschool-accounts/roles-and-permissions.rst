@@ -81,6 +81,10 @@ The following rules apply to every role:
 
 * A user can read their own data, unless ``student`` is their only role.
 
+* Reading user data covers every column of the list view,
+  including the email address, whether the user has to change the password at the next login,
+  the account expiration date, and the birthday.
+
 * A user can filter the list view by the schools they're enrolled in
   and by the school classes and work groups they're a member of.
   A school administrator can also filter by every school class and work group in their school.

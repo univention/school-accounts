@@ -7,7 +7,7 @@ from __future__ import annotations
 import codecs
 import csv
 import io
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -201,6 +201,227 @@ def test_list_columns_labels():
     ]
 
 
+_ALL_KEYS = [
+    "last_name",
+    "first_name",
+    "username",
+    "email",
+    "roles",
+    "activated",
+    "change_password_on_next_login",
+    "expiration_date",
+    "birthday",
+]
+_ALWAYS_SHOWN = ("last_name", "first_name", "username")
+_EVERY_COLUMN = presentation.column_selection(".".join(_ALL_KEYS))
+
+
+def _cells_by_key(
+    view: presentation.UserListView, selection: presentation.ColumnSelection
+) -> dict[str, presentation.Cell]:
+    return dict(zip((c.key for c in selection.columns), view.rows[0].cells, strict=True))
+
+
+def test_every_column_in_its_fixed_order():
+    columns = presentation.list_columns("en", _EVERY_COLUMN)
+    assert [c.label for c in columns] == [
+        "Last name",
+        "First name",
+        "Username",
+        "Email",
+        "Roles",
+        "Activated",
+        "Must change password",
+        "Account expiration date",
+        "Birthday",
+    ]
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        (None, ("last_name", "first_name", "username", "roles", "activated")),
+        # Always the table's order, whatever order the value names them in.
+        ("birthday.email.last_name", (*_ALWAYS_SHOWN, "email", "birthday")),
+        (" roles . username ", (*_ALWAYS_SHOWN, "roles")),
+        # The names, which the table always shows, need not be named.
+        ("email", (*_ALWAYS_SHOWN, "email")),
+        ("last_name", _ALWAYS_SHOWN),
+        # Unknown names are dropped; a value naming nothing known was not picked in the menu,
+        # which always sends the names.
+        ("email.shoe_size", (*_ALWAYS_SHOWN, "email")),
+        ("shoe_size", ("last_name", "first_name", "username", "roles", "activated")),
+        (".", ("last_name", "first_name", "username", "roles", "activated")),
+        ("", ("last_name", "first_name", "username", "roles", "activated")),
+        ("  ", ("last_name", "first_name", "username", "roles", "activated")),
+    ],
+)
+def test_column_selection(raw: str | None, expected: tuple[str, ...]):
+    assert presentation.column_selection(raw).keys == expected
+
+
+def test_column_selection_value_round_trips():
+    for raw in ("email.birthday", "username", None):
+        selection = presentation.column_selection(raw)
+        assert presentation.column_selection(selection.value) == selection
+
+
+def test_build_column_options():
+    options = presentation.build_column_options("en", presentation.column_selection("email.roles"))
+    assert [o.value for o in options] == _ALL_KEYS
+    assert [o.value for o in options if o.selected] == [*_ALWAYS_SHOWN, "email", "roles"]
+    assert options[3].label == "Email"
+
+
+def test_build_column_options_greys_out_the_names():
+    """The names are always shown, so the menu shows them ticked and out of reach."""
+    options = presentation.build_column_options("en", presentation.column_selection(None))
+    assert [o.value for o in options if o.disabled] == list(_ALWAYS_SHOWN)
+    assert all(o.selected for o in options if o.disabled)
+
+
+_WITHOUT_CHANGE_ON_NEXT_LOGIN = [key for key in _ALL_KEYS if key != "change_password_on_next_login"]
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("email.change_password_on_next_login.birthday", (*_ALWAYS_SHOWN, "email", "birthday")),
+        ("change_password_on_next_login", ("last_name", "first_name", "username", "roles", "activated")),
+        (None, ("last_name", "first_name", "username", "roles", "activated")),
+        ("shoe_size", ("last_name", "first_name", "username", "roles", "activated")),
+    ],
+)
+def test_column_selection_without_the_change_on_next_login_flag(
+    raw: str | None, expected: tuple[str, ...]
+):
+    """A backend that has the flag for no user would leave that column empty in every row."""
+    selection = presentation.column_selection(raw, change_on_next_login_exposed=False)
+    assert selection.keys == expected
+    assert list(selection.offered) == _WITHOUT_CHANGE_ON_NEXT_LOGIN
+    options = presentation.build_column_options("en", selection)
+    assert [o.value for o in options] == _WITHOUT_CHANGE_ON_NEXT_LOGIN
+
+
+def test_build_user_list_shows_only_the_picked_columns():
+    user = _user(email="kim@example.org")
+    selection = presentation.column_selection("email")
+    view = presentation.build_user_list(
+        _list_data(user, list(Permission)), "en", _SCHOOL1, columns=selection
+    )
+    assert [c.label for c in view.columns] == ["Last name", "First name", "Username", "Email"]
+    assert [c.text for c in view.rows[0].cells] == ["Klein", "Kim", "kim", "kim@example.org"]
+
+
+def test_empty_user_list_view_heads_the_picked_columns():
+    view = presentation.empty_user_list_view("en", columns=presentation.column_selection("email"))
+    assert [c.label for c in view.columns] == ["Last name", "First name", "Username", "Email"]
+
+
+_SEARCH_WITH_EMAIL = "Search shown names, usernames and email addresses"
+_SEARCH_WITHOUT_EMAIL = "Search shown names and usernames"
+
+
+@pytest.mark.parametrize(
+    "columns,expected",
+    [
+        (None, _SEARCH_WITHOUT_EMAIL),
+        ("roles.birthday", _SEARCH_WITHOUT_EMAIL),
+        ("email", _SEARCH_WITH_EMAIL),
+        (".".join(_ALL_KEYS), _SEARCH_WITH_EMAIL),
+    ],
+)
+def test_the_search_placeholder_names_the_email_address_only_while_it_is_shown(
+    columns: str | None, expected: str
+):
+    selection = presentation.column_selection(columns)
+    data = _list_data(_user(), list(Permission))
+    assert (
+        presentation.build_user_list(data, "en", _SCHOOL1, columns=selection).search_placeholder
+        == expected
+    )
+    assert presentation.empty_user_list_view("en", columns=selection).search_placeholder == expected
+
+
+def test_the_search_placeholder_is_translated():
+    view = presentation.empty_user_list_view("de", columns=presentation.column_selection("email"))
+    assert view.search_placeholder == "Angezeigte Namen, Benutzernamen und E-Mail-Adressen durchsuchen"
+    view = presentation.empty_user_list_view("de")
+    assert view.search_placeholder == "Angezeigte Namen und Benutzernamen durchsuchen"
+
+
+def test_the_email_address_is_the_only_searchable_column_that_can_be_hidden():
+    """The placeholder names the searched columns by hand. A new searchable column the
+    user can hide needs a wording of its own there, and this fails until it has one."""
+    hideable = [c.key for c in presentation._USER_COLUMNS if c.searchable and not c.always_shown]
+    assert hideable == ["email"]
+
+
+@pytest.mark.parametrize(
+    "overrides,lang,expected",
+    [
+        (
+            {
+                "email": "kim@example.org",
+                "change_password_on_next_login": True,
+                "expiration_date": date(2027, 7, 31),
+                "birthday": date(1990, 2, 3),
+            },
+            "en",
+            ["kim@example.org", "Yes", "2027-07-31", "1990-02-03"],
+        ),
+        (
+            {
+                "change_password_on_next_login": False,
+                "expiration_date": date(2027, 7, 31),
+                "birthday": date(1990, 2, 3),
+            },
+            "de",
+            [None, "Nein", "31.07.2027", "03.02.1990"],
+        ),
+        # Not set, or not known to the source: nothing, rather than a "No" nobody said.
+        ({}, "en", [None, None, None, None]),
+    ],
+)
+def test_build_user_list_additional_columns(
+    overrides: dict[str, object], lang: str, expected: list[str | None]
+):
+    selection = presentation.column_selection(
+        "email.change_password_on_next_login.expiration_date.birthday"
+    )
+    data = _list_data(_user(**overrides), list(Permission))
+    cells = presentation.build_user_list(data, lang, _SCHOOL1, columns=selection).rows[0].cells
+    assert [(c.visible, c.kind, c.text) for c in cells[len(_ALWAYS_SHOWN) :]] == [
+        (True, "text", text) for text in expected
+    ]
+
+
+@pytest.mark.parametrize(
+    "key,permission",
+    [
+        ("email", Permission.read_email),
+        ("change_password_on_next_login", Permission.read_change_password_on_next_login),
+        ("expiration_date", Permission.read_expiration_date),
+        ("birthday", Permission.read_birthday),
+    ],
+)
+def test_an_additional_column_needs_its_own_read_permission(key: str, permission: Permission):
+    user = _user(
+        email="kim@example.org",
+        change_password_on_next_login=True,
+        expiration_date=date(2027, 7, 31),
+        birthday=date(1990, 2, 3),
+    )
+    selection = presentation.column_selection(key)
+    granted = presentation.build_user_list(
+        _list_data(user, [permission]), "en", _SCHOOL1, columns=selection
+    )
+    assert _cells_by_key(granted, selection)[key].visible is True
+    others = [p for p in Permission if p is not permission]
+    denied = presentation.build_user_list(_list_data(user, others), "en", _SCHOOL1, columns=selection)
+    assert _cells_by_key(denied, selection)[key] == presentation.Cell(visible=False, kind="hidden")
+
+
 def test_list_columns_are_translated():
     assert [c.label for c in presentation.list_columns("de")][:3] == [
         "Nachname",
@@ -280,18 +501,23 @@ def test_role_cell_is_translated(role: str, lang: str, expected: str):
     assert view.rows[0].cells[3].items == [expected]
 
 
-def test_build_user_list_hidden_cells_and_deactivated():
-    user = _user(disabled=True, school_classes={}, work_groups={}, roles=[])
-    view = presentation.build_user_list(_list_data(user, [Permission.read_last_name]), "en", _SCHOOL1)
-    row = view.rows[0]
-    assert row.cells[0].visible is True  # last_name readable
-    assert row.cells[1].visible is False  # first_name not granted
-    assert row.cells[2].visible is True  # username implicitly readable
-    assert row.cells[3].visible is False  # roles hidden
-    assert row.cells[3].items == []
-    assert row.cells[4].activated is False
-    assert row.cells[4].text == "Deactivated"
-    assert row.cells[4].visible is False
+def test_build_user_list_hidden_cells_hold_no_value():
+    user = _user(disabled=True, email="kim@example.org")
+    data = _list_data(user, [Permission.read_last_name])
+    view = presentation.build_user_list(data, "en", _SCHOOL1, columns=_EVERY_COLUMN)
+    cells = dict(zip(_ALL_KEYS, view.rows[0].cells, strict=True))
+    assert cells["last_name"].visible is True
+    assert cells["username"].visible is True  # implicitly readable
+    hidden = {key: cell for key, cell in cells.items() if key not in ("last_name", "username")}
+    assert hidden
+    for cell in hidden.values():
+        assert cell == presentation.Cell(visible=False, kind="hidden")
+
+
+def test_build_user_list_deactivated():
+    data = _list_data(_user(disabled=True), [Permission.read_activated])
+    cell = presentation.build_user_list(data, "en", _SCHOOL1).rows[0].cells[4]
+    assert (cell.visible, cell.activated, cell.text) == (True, False, "Deactivated")
 
 
 def test_a_dangling_school_reference_in_a_role_breaks_the_list():
@@ -364,10 +590,45 @@ def test_build_user_list_search_never_matches_a_hidden_attribute():
     assert presentation.build_user_list(data, "en", _SCHOOL1, query="kim").rows == []
 
 
-@pytest.mark.parametrize("query", ["teacher", "activated"])
-def test_build_user_list_search_covers_only_the_text_columns(query: str):
-    data = _list_data(_user(), list(Permission))
-    assert presentation.build_user_list(data, "en", _SCHOOL1, query=query).rows == []
+@pytest.mark.parametrize("query", ["teacher", "activated", "yes", "2027", "1990"])
+def test_build_user_list_search_covers_only_the_searchable_columns(query: str):
+    user = _user(
+        change_password_on_next_login=True,
+        expiration_date=date(2027, 7, 31),
+        birthday=date(1990, 2, 3),
+    )
+    data = _list_data(user, list(Permission))
+    assert (
+        presentation.build_user_list(data, "en", _SCHOOL1, query=query, columns=_EVERY_COLUMN).rows == []
+    )
+
+
+def test_build_user_list_search_finds_part_of_a_shown_email_address():
+    data = _list_data(_user(email="k.klein@example.org"), list(Permission))
+    selection = presentation.column_selection("last_name.email")
+    assert presentation.build_user_list(data, "en", _SCHOOL1, query="example", columns=selection).rows
+
+
+@pytest.mark.parametrize(
+    "columns,query",
+    [
+        ("last_name.first_name.username", "example"),
+        # The default columns leave the email address out, so its search does too.
+        (None, "example"),
+    ],
+)
+def test_build_user_list_search_skips_a_hidden_column(columns: str | None, query: str):
+    data = _list_data(_user(email="k.klein@example.org"), list(Permission))
+    selection = presentation.column_selection(columns)
+    assert presentation.build_user_list(data, "en", _SCHOOL1, query=query, columns=selection).rows == []
+
+
+def test_build_user_list_search_never_matches_an_unreadable_email_address():
+    data = _list_data(_user(email="k.klein@example.org"), [Permission.read_last_name])
+    selection = presentation.column_selection("last_name.email")
+    assert (
+        presentation.build_user_list(data, "en", _SCHOOL1, query="example", columns=selection).rows == []
+    )
 
 
 def test_build_user_list_search_reads_every_term():

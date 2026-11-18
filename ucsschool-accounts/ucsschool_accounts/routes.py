@@ -46,6 +46,8 @@ from .constants import (
     FORM_MAX_FIELDS,
     FRONTEND_PREFIX,
     PASSWORD_RESET_NAMED_LIMIT,
+    SESSION_COOKIE_PATH,
+    SESSION_COOKIE_SECURE,
     TEMPLATES_DIR,
 )
 from .correlation_id import correlation_id_ctx_var
@@ -80,11 +82,23 @@ env_globals["all_groups_value"] = presentation.ALL_GROUPS
 # The popup that names the rows a reset cannot reach does so client-side, and
 # names as many as the server-rendered reset dialog does.
 env_globals["password_reset_named_limit"] = PASSWORD_RESET_NAMED_LIMIT
+env_globals["column_separator"] = presentation.COLUMN_SEPARATOR
 # What a listing request swaps: the region on a filter change, its rows while
 # typing. htmx names it in ``HX-Target``.
 RESULTS_TARGET_IDS = frozenset({"results-region", "user-rows"})
 # htmx names it in ``HX-Trigger`` when typing sent the request.
 SEARCH_INPUT_ID = "user-search"
+# htmx names it in ``HX-Trigger`` when a request changes only the table's columns,
+# not which users it lists: the column picker, sent by the menu's Apply button.
+COLUMNS_TRIGGER_IDS = frozenset({"column-picker"})
+# Holds the columns picked in this browser. A cookie, not the browser's local
+# storage: a page load sends it, so the first answer already has the right
+# columns instead of a second request asking for them again.
+# One cookie per preference, named ucsschool_accounts_pref_<name>: in a shared
+# one, two requests changing different preferences at once would each write
+# back the other's old value.
+COLUMNS_COOKIE_NAME = "ucsschool_accounts_pref_columns"
+COLUMNS_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
 
 
 async def kelvin_session(request: Request) -> AsyncIterator[None]:
@@ -265,19 +279,33 @@ async def users_list(
     group: str | None = None,
     role: str | None = None,
     q: str | None = None,
+    columns: str | None = None,
 ) -> HTMLResponse:
     """Render the list view, empty or with ``school``/``group``/``role``/``q``.
 
     ``group`` is a combined ``kind:id`` value because both datasets share one
     single-select control. ``q`` narrows what the group lists to the users
     whose shown names hold every one of its words.
+
+    ``columns`` is the table's columns, sent only by the column menu's Apply.
+    Every other request gets the columns this browser kept in its cookie, or
+    the defaults. They are not part of the URL, so a shared link shows the
+    receiver's own columns.
     """
     lang = get_lang(request)
+    kept_columns = request.cookies.get(COLUMNS_COOKIE_NAME)
     role = presentation.role_filter_value(role)
     roles = presentation.build_role_options(lang, role)
     search = presentation.search_query(q)
     schools = await business_logic.get_schools(
         schools_adapter, permissions_adapter, users_adapter, actor, lang
+    )
+    # Not asked any earlier: the adapter learns whether the backend exposes the
+    # flag from the users it has read, and get_schools() above is the first call
+    # to read one, the actor.
+    shown = presentation.column_selection(
+        kept_columns if columns is None else columns,
+        users_adapter.supports_password_change_on_next_login(),
     )
     if school is None and len(schools.schools) == 1:
         # With one school there is nothing to choose, and an empty page that waits
@@ -299,10 +327,13 @@ async def users_list(
             group_sections=[],
             query="",
             roles=roles,
+            columns=presentation.build_column_options(lang, shown),
+            shown_columns=shown.value,
             search_query=search,
-            view=_list_view(None, lang, known_school=False, selected_school=None),
+            view=_list_view(None, lang, known_school=False, selected_school=None, columns=shown),
         )
         _set_history(request, response, _push_url(None, "", role, search))
+        _keep_columns(response, kept_columns, shown)
         return response
 
     # htmx asks this route for the whole page and keeps only #results-region
@@ -348,13 +379,16 @@ async def users_list(
         group_sections=group_sections,
         query="",
         roles=roles,
+        columns=presentation.build_column_options(lang, shown),
+        shown_columns=shown.value,
         search_query=search,
-        view=_list_view(data, lang, listing.known_school, selected_school, group_label, search),
+        view=_list_view(data, lang, listing.known_school, selected_school, group_label, search, shown),
     )
     _set_history(request, response, _push_url(school, selection.value, role, search))
     # One URL, two bodies. A browser going back to a pushed URL may otherwise
     # show the fragment it cached for it as the whole page.
     response.headers.add_vary_header("HX-Request, HX-Target")
+    _keep_columns(response, kept_columns, shown)
     return response
 
 
@@ -549,6 +583,7 @@ def _list_view(
     selected_school: School | None,
     group_label: str = "",
     search: str = "",
+    columns: presentation.ColumnSelection = presentation.DEFAULT_COLUMNS,
 ) -> presentation.UserListView:
     """The table, or the reason there is not one yet.
 
@@ -556,7 +591,7 @@ def _list_view(
     a group have been picked - so say which of the two is missing.
     """
     if data is not None:
-        return presentation.build_user_list(data, lang, selected_school, group_label, search)
+        return presentation.build_user_list(data, lang, selected_school, group_label, search, columns)
     if known_school:
         hint = _("Select a class or work group to list its users.", lang=lang)
     else:
@@ -567,6 +602,38 @@ def _list_view(
         hint=hint,
         school=selected_school.display_name if selected_school else "",
         group=group_label,
+        columns=columns,
+    )
+
+
+def _keep_columns(response: HTMLResponse, kept: str | None, shown: presentation.ColumnSelection) -> None:
+    """Make the cookie hold ``shown``, the columns this response rendered.
+
+    Written from what was rendered, not from what was asked for: the selection
+    drops columns this release no longer has, so the cookie forgets them instead
+    of sending their names with every request. The defaults delete the cookie, so
+    a release that changes them reaches whoever never picked other columns.
+
+    HttpOnly, as the page never reads it: the table says which columns it shows
+    (``data-columns``).
+    """
+    # The same URL renders other columns once the cookie changes, so a cached
+    # answer from before an Apply is not one to reuse.
+    response.headers.add_vary_header("Cookie")
+    value = None if shown.keys == presentation.DEFAULT_COLUMNS.keys else shown.value
+    if value == kept:
+        return
+    if value is None:
+        response.delete_cookie(COLUMNS_COOKIE_NAME, path=SESSION_COOKIE_PATH)
+        return
+    response.set_cookie(
+        COLUMNS_COOKIE_NAME,
+        value,
+        max_age=COLUMNS_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=SESSION_COOKIE_SECURE,
+        path=SESSION_COOKIE_PATH,
     )
 
 
@@ -577,13 +644,14 @@ def _set_history(request: Request, response: HTMLResponse, url: str) -> None:
     search; anything else pushes. A search is then one entry: back undoes it and
     keeps the group, instead of stepping through every prefix typed. The URL
     already shown (Enter in an unchanged search box) is replaced, not pushed: back
-    would otherwise seem to do nothing.
+    would otherwise seem to do nothing. A change of columns replaces it too: the
+    columns are not part of the URL, so back could not undo it anyway.
     """
     current = urlsplit(request.headers.get("HX-Current-URL", ""))
-    typed = request.headers.get("HX-Trigger") == SEARCH_INPUT_ID
+    trigger = request.headers.get("HX-Trigger")
     refining = all("q" in parse_qs(each) for each in (current.query, urlsplit(url).query))
     unchanged = urlunsplit(("", "", current.path, current.query, "")) == url
-    replace = unchanged or (typed and refining)
+    replace = unchanged or trigger in COLUMNS_TRIGGER_IDS or (trigger == SEARCH_INPUT_ID and refining)
     response.headers["HX-Replace-Url" if replace else "HX-Push-Url"] = url
 
 

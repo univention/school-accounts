@@ -9,6 +9,20 @@ Changelog
 
 This section lists the changes to the School Accounts app.
 
+.. _release-1-2-0:
+
+v1.2.0 (unreleased)
+===================
+
+* Users can select which columns the user list shows.
+  Besides the previous columns, it can show the email address,
+  whether the user has to change the password at the next login,
+  the account expiration date, and the birthday.
+  The search now also covers the email address if it is shown.
+  The list always shows the last name, the first name, and the username.
+  The column for the password change requires the UDM property ``pwdChangeNextLogin``
+  in the *Kelvin REST API* configuration.
+
 .. _release-1-1-0:
 
 v1.1.0 (2026-11-23)

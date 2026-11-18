@@ -659,3 +659,282 @@ def test_history_navigation_reruns_the_page_script_without_error(
     )
 
     assert errors == []
+
+
+def _column_menu(page: Page) -> Locator:
+    return page.locator("#column-menu")
+
+
+def _open_column_menu(page: Page) -> None:
+    if not _column_menu(page).is_visible():
+        page.get_by_role("button", name="Columns", exact=True).click()
+        expect(_column_menu(page)).to_be_visible()
+
+
+def _pick_columns(page: Page, *labels: str) -> None:
+    """Tick or untick each column by its label, then apply them, which closes the menu."""
+    _open_column_menu(page)
+    for label in labels:
+        _column_menu(page).get_by_label(label, exact=True).click()
+    with page.expect_response(re.compile(r"/users\?(.*&)?columns=")):
+        page.locator("#apply-columns").click()
+    expect(_column_menu(page)).to_be_hidden()
+
+
+def _column_requests(page: Page) -> list[Request]:
+    """Every listing request naming columns from now on."""
+    sent: list[Request] = []
+
+    def record(request: Request) -> None:
+        if re.search(r"/users\?(.*&)?columns=", request.url):
+            sent.append(request)
+
+    page.on("request", record)
+    return sent
+
+
+def _column_header(page: Page) -> Locator:
+    return page.locator('#user-rows u-tr[slot="header"]')
+
+
+@pytest.mark.frontend
+def test_a_picked_column_is_shown_and_kept_after_a_reload(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    list_school(school)
+    expect(_column_header(signed_in)).not_to_contain_text("Email")
+    url = signed_in.url
+
+    _pick_columns(signed_in, "Email")
+
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    # Kept in the browser, not in the URL: a shared link shows the receiver's own columns.
+    expect(signed_in).to_have_url(url)
+    history_length = signed_in.evaluate("history.length")
+
+    # The page load sends the cookie, so its answer already has them.
+    signed_in.reload()
+
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    expect(_column_menu(signed_in).get_by_label("Email", exact=True)).to_be_checked()
+    expect(signed_in).to_have_url(url)
+    assert signed_in.evaluate("history.length") == history_length
+
+    _pick_columns(signed_in, "Email")
+    signed_in.reload()
+
+    expect(_column_header(signed_in)).not_to_contain_text("Email")
+    expect(_column_menu(signed_in).get_by_label("Email", exact=True)).not_to_be_checked()
+
+
+@pytest.mark.frontend
+def test_a_failed_apply_is_undone(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """The menu opens on the columns the table shows, not on the pick that failed."""
+    list_school(school)
+    signed_in.route(re.compile(r"/users\?(.*&)?columns="), lambda route: route.fulfill(status=502))
+
+    _pick_columns(signed_in, "Birthday")
+
+    expect(_column_header(signed_in)).not_to_contain_text("Birthday")
+    _open_column_menu(signed_in)
+    expect(_column_menu(signed_in).get_by_label("Birthday", exact=True)).not_to_be_checked()
+
+
+@pytest.mark.frontend
+def test_the_ticks_take_effect_on_apply(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """Several ticks go out in one request, sent by Apply, which closes the menu."""
+    list_school(school)
+    sent = _column_requests(signed_in)
+    _open_column_menu(signed_in)
+
+    _column_menu(signed_in).get_by_label("Email", exact=True).click()
+    _column_menu(signed_in).get_by_label("Birthday", exact=True).click()
+
+    expect(_column_menu(signed_in)).to_be_visible()
+    expect(_column_header(signed_in)).not_to_contain_text("Email")
+    assert sent == []
+
+    with signed_in.expect_response(re.compile(r"/users\?(.*&)?columns=")):
+        signed_in.locator("#apply-columns").click()
+
+    expect(_column_menu(signed_in)).to_be_hidden()
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    expect(_column_header(signed_in)).to_contain_text("Birthday")
+    assert len(sent) == 1
+
+
+@pytest.mark.frontend
+def test_closing_the_column_menu_drops_its_ticks(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """Escape, like a click outside, leaves the table as it was, and the menu opens again
+    on the columns it shows."""
+    list_school(school)
+    sent = _column_requests(signed_in)
+    _open_column_menu(signed_in)
+    _column_menu(signed_in).get_by_label("Email", exact=True).click()
+
+    signed_in.keyboard.press("Escape")
+
+    expect(_column_menu(signed_in)).to_be_hidden()
+    expect(_column_header(signed_in)).not_to_contain_text("Email")
+    _open_column_menu(signed_in)
+    expect(_column_menu(signed_in).get_by_label("Email", exact=True)).not_to_be_checked()
+    assert sent == []
+
+
+@pytest.mark.frontend
+def test_the_column_button_is_named_by_its_tooltip(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """The button shows only a cogwheel, so its name comes from its label and its
+    tooltip. The tooltip opens below the button, where the menu opens too, so it
+    stays away while the menu is open."""
+    list_school(school)
+    button = signed_in.get_by_role("button", name="Columns", exact=True)
+    tooltip = signed_in.locator("#tooltip")
+
+    button.hover()
+    expect(tooltip).to_be_visible()
+    expect(tooltip).to_have_text("Columns")
+
+    button.click()
+    expect(_column_menu(signed_in)).to_be_visible()
+    expect(tooltip).to_be_hidden()
+    # Away and back, as the open menu may cover anything below the button.
+    signed_in.mouse.move(0, 0)
+    button.hover()
+    # Longer than the tooltip's hover delay.
+    signed_in.wait_for_timeout(600)
+    expect(tooltip).to_be_hidden()
+
+
+@pytest.mark.frontend
+def test_applied_columns_keep_the_rows_on_screen(
+    signed_in: Page, list_school: Callable[..., None], school: str, listed_user: str
+) -> None:
+    """Apply lists the same users, so their rows stay while it loads; hiding them, as a
+    filter change does, would flicker. The request is held until that is checked."""
+    list_school(school)
+    held: list[Route] = []
+
+    # A function, not held.append: Playwright marks its handler with an attribute,
+    # which a built-in method can't carry.
+    def hold(route: Route) -> None:
+        held.append(route)
+
+    signed_in.route(re.compile(r"/users\?(.*&)?columns="), hold)
+    _open_column_menu(signed_in)
+    _column_menu(signed_in).get_by_label("Email", exact=True).click()
+
+    signed_in.locator("#apply-columns").click()
+
+    expect(signed_in.locator("#results-region > progress")).to_have_class(re.compile("htmx-request"))
+    expect(signed_in.locator("#results-region")).not_to_have_class(re.compile("htmx-request"))
+    expect(signed_in.locator("#user-rows u-tbody")).to_contain_text(listed_user)
+    assert len(held) == 1
+    held[0].continue_()
+    expect(_column_header(signed_in)).to_contain_text("Email")
+
+
+@pytest.mark.frontend
+def test_applied_columns_search_their_rows_again(
+    signed_in: Page, list_school: Callable[..., None], school: str, listed_user: str
+) -> None:
+    """The menu sends the search along, so the rows it swaps in are searched again."""
+    list_school(school)
+    search(signed_in, listed_user)
+    rows = signed_in.locator('#user-rows u-tr[role="row"]:not([slot])')
+    expect(rows.first).to_contain_text(listed_user)
+    found = rows.count()
+
+    _pick_columns(signed_in, "Email")
+
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    expect(rows).to_have_count(found)
+    expect(search_box(signed_in)).to_have_value(listed_user)
+
+
+@pytest.mark.frontend
+def test_the_search_placeholder_names_the_email_address_while_it_is_shown(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """Apply swaps only the rows, not the box, which takes the new placeholder from
+    the table. A reload brings the picked columns back, and the placeholder with them."""
+    list_school(school)
+    without_email = "Search shown names and usernames"
+    with_email = "Search shown names, usernames and email addresses"
+    expect(search_box(signed_in)).to_have_attribute("placeholder", without_email)
+
+    _pick_columns(signed_in, "Email")
+    expect(search_box(signed_in)).to_have_attribute("placeholder", with_email)
+
+    signed_in.reload()
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    expect(search_box(signed_in)).to_have_attribute("placeholder", with_email)
+
+    _pick_columns(signed_in, "Email")
+    expect(search_box(signed_in)).to_have_attribute("placeholder", without_email)
+
+
+@pytest.mark.frontend
+def test_the_names_stay_ticked_and_shown(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """Their boxes are greyed out, so unticking every other column leaves the names."""
+    list_school(school)
+    menu = _column_menu(signed_in)
+
+    _pick_columns(signed_in, "Roles", "Activated")
+    _open_column_menu(signed_in)
+
+    for label in ("Last name", "First name", "Username"):
+        expect(menu.get_by_label(label, exact=True)).to_be_checked()
+        expect(menu.get_by_label(label, exact=True)).to_be_disabled()
+        expect(_column_header(signed_in)).to_contain_text(label)
+    expect(menu.locator("input:enabled:checked")).to_have_count(0)
+    expect(_column_header(signed_in)).not_to_contain_text("Roles")
+    signed_in.reload()
+    expect(_column_header(signed_in)).not_to_contain_text("Roles")
+    expect(_column_header(signed_in)).to_contain_text("Username")
+
+
+@pytest.mark.frontend
+def test_a_reload_lists_the_picked_columns_in_one_request(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """The cookie comes with the page load. In local storage, which a page load does not
+    send, the columns needed a second request for the region, which listed every user twice."""
+    list_school(school)
+    _pick_columns(signed_in, "Email")
+    listings: list[str] = []
+    signed_in.on(
+        "request",
+        lambda request: listings.append(request.url) if "/users?" in request.url else None,
+    )
+
+    signed_in.reload()
+
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    # Long enough for a second request to have gone out.
+    signed_in.wait_for_timeout(500)
+    assert len(listings) == 1
+
+
+@pytest.mark.frontend
+def test_a_search_keeps_the_picked_columns(
+    signed_in: Page, list_school: Callable[..., None], school: str, listed_user: str
+) -> None:
+    """Only Apply names the columns; every other request gets them from the cookie."""
+    list_school(school)
+    _pick_columns(signed_in, "Email")
+
+    search(signed_in, listed_user)
+
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    _open_column_menu(signed_in)
+    expect(_column_menu(signed_in).get_by_label("Email", exact=True)).to_be_checked()

@@ -250,8 +250,11 @@ routes.py  →  business_logic.py  →  presentation.py  →  Jinja2 template
     new URL carry a `q`, and `HX-Push-Url` otherwise. A URL equal to `HX-Current-URL` is always
     replaced, never pushed again. Its requests, like the role chips', bubble through the selection form,
     whose `hx-on` handlers check `event.target`. The box, the filter form and the role chips share
-    an `hx-sync` on `#results-column`, whose comment says why. It matches only visible text cells
-    (`presentation._matches`).
+    an `hx-sync` on `#results-column`, whose comment says why. It matches only cells that are
+    visible and in a column marked `searchable` (`presentation._matches`), so a column the user
+    hid is not searched either. That is a deliberate exception to the reproducible URL above:
+    the column choice lives in the browser, not the URL, so a `q` URL lists the same users only
+    in a browser showing the same searchable columns (documented in `usage.rst`).
 - **The role filter and the sidebar are one filter split across two forms.**
   The `u-filter-chips` sit in `#selection-form` for their place on the page,
   and a GET sends no enclosing form,
@@ -269,6 +272,33 @@ routes.py  →  business_logic.py  →  presentation.py  →  Jinja2 template
   so an `htmx:afterSwap` listener in `pages/user_list.html` copies `all` from `#listed-filter`
   into an empty `#group-list`. Setting the value fires no `u-change`. Clearing the role
   keeps `group=all`.
+- **The column menu (`#column-picker`) is not a filter, and lives in a cookie, not the URL.**
+  Only Apply sends a `columns` parameter; `GET /users` renders the columns it names, else the
+  ones in the `ucsschool_accounts_pref_columns` cookie, else the defaults. `routes._keep_columns`
+  writes the cookie from what was rendered - the server's version, so a column a later
+  release drops is forgotten - and deletes it on the defaults, so a release that changes
+  them reaches whoever never picked others. It is HttpOnly and scoped like the session
+  cookie, and the response says `Vary: Cookie`. A cookie and not local storage because a page
+  load sends it: with local storage the page rendered the defaults and then asked for
+  `#results-region` again, listing every user twice. No control includes the menu, and
+  the page script holds no column state.
+  The design system has no drop-down, so the menu is the browser's own popover
+  (`popovertarget`) placed by the design system's `.dropdown` style, with native checkboxes,
+  because a `u-checkbox` ignores clicks on its label. They carry no `name`, or the reset form
+  they sit in would post them; `pickedColumns()` joins the ticked ones. The name columns
+  (`_UserColumn.always_shown`) are ticked and disabled, and `column_selection()` adds them to
+  any value, so no selection hides them. The ticks take effect only through the menu's Apply
+  button (`#apply-columns`), which closes the popover (`popovertargetaction="hide"`) and
+  triggers the request on `#column-picker` (`hx-trigger="click from:#apply-columns"`).
+  Opening the menu re-ticks the columns the table shows (`data-columns`, from a capturing
+  `beforetoggle` listener), so ticks closed without Apply, or applied by a failed request,
+  are dropped. That happens on opening, not closing: `queue last` evaluates `hx-vals` only
+  when a queued request goes out, so a reset on close could overwrite an Apply still waiting
+  behind a search. Apply swaps only `#user-rows`, like the search
+  box (same `#listed-filter` include and `queue last` sync), so the search box keeps its
+  focus and the ticked users are re-ticked. Its `hx-indicator` is the region's progress bar alone: marking `#results-region`
+  hides the rows, which is right for a filter change but would flicker for the same users.
+  Apply replaces the history entry (`routes.COLUMNS_TRIGGER_IDS`), since the URL does not change.
 - A keyboard-operated control inside a swapped region needs a stable `id`:
   that is how `pages/user_list.html` puts the focus back on it after the swap.
 - The global error/redirect handling (`main.py:_html_error`, `not_authenticated_exception_handler`)
@@ -297,16 +327,20 @@ routes.py  →  business_logic.py  →  presentation.py  →  Jinja2 template
   cascade `/users/filters`) are fragment-only routes, never used for full-page loads.
 - `templates/macros/*` — shared rendering logic: `layout.html` (`page_header()`, `toast()` chrome),
   `user_table.html` (`cell(cell)` — the cell-kind dispatch described below).
-- **Cell visibility/kind pattern** (`presentation.build_user_list`): each table cell gets a `visible`
-  flag computed from the actor's per-attribute permission (`_text_cell`/`_list_cell`/`_boolean_cell`
-  helpers) plus a `kind` (`text | list | boolean`). `macros/user_table.html`'s `cell(cell)` macro is a
-  flat dispatch on that value — a field the actor can't read is never rendered. **When adding a new
-  column, compute its visibility/kind in `presentation.py`, don't branch on raw permissions in the
-  template.** This is what makes it structurally impossible to leak an attribute the actor isn't
-  allowed to see. The same goes for `Row.indicators`, the marks beside a row's checkbox (such as a
-  password the actor may not reset): `presentation._indicators` decides them, and the
-  `indicator()` macro dispatches on their `kind`. They show only while the row is ticked
-  (`.row-indicators` in `pages/user_list.html`, keyed on the `selected` attribute `sync()` sets).
+- **Cell visibility/kind pattern** (`presentation.build_user_list`): every column the table can
+  show is one `_UserColumn` entry in `presentation._USER_COLUMNS`, in the table's fixed order, with
+  its `key`, label, cell builder and the `searchable`/`default` flags. `_user_cells` checks the
+  actor's `read-<key>` permission once per column and only then calls the builder; a cell the actor
+  can't read is `Cell(visible=False, kind="hidden")` and holds no value at all. `kind`
+  (`text | list | boolean`) drives `macros/user_table.html`'s `cell(cell)` macro, a flat dispatch —
+  a field the actor can't read is never rendered. **A new column is a new `_USER_COLUMNS` entry
+  plus a `Permission` member and Cerbos action named after its key; don't branch on raw
+  permissions in the template.** This is what makes it structurally impossible to leak an
+  attribute the actor isn't allowed to see. The same goes for `Row.indicators`, the marks beside
+  a row's checkbox (such as a password the actor may not reset): `presentation._indicators`
+  decides them, and the `indicator()` macro dispatches on their `kind`. They show only while the
+  row is ticked (`.row-indicators` in `pages/user_list.html`, keyed on the `selected` attribute
+  `sync()` sets).
 - New page → add under `pages/`, extend `base.html`, add a route in `routes.py` calling
   `business_logic` + `presentation`, and register it the same way as `/users`.
 - New reusable fragment / htmx-only endpoint → add under `fragments/`, give it its own route (see
@@ -350,7 +384,8 @@ already keeps a cross-site POST from carrying it.
   `skipUnchangedSearch`, `forgetFailedSearch`, `announceSearchResult`, `syncResultVisibility`,
   `narrowSelectionToFailures`), the focus restore
   after a swap, the back-navigation guard, the tooltip for `[data-tooltip]` (the design system has none;
-  a popover styled with its tokens, not a native `title`) and the Alpine component; `fragments/password_reset_dialog.html`
+  a popover styled with its tokens, not a native `title`), the stored column choice and the
+  Alpine component; `fragments/password_reset_dialog.html`
   opens its own dialog; `macros/layout.html`'s `toast()` holds the failed-request listener. Don't
   add a new JS file or bundling/build step without discussing it first (none exists today).
 - htmx, Alpine, and the design-system bundle are **vendored** under

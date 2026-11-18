@@ -32,7 +32,7 @@ from .models import AttributeAccess, Permission
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
-    from datetime import datetime
+    from datetime import date, datetime
 
     from .models import School, SchoolClass, User, UserAttributes, WorkGroup
 
@@ -155,6 +155,7 @@ class Option:
     value: str
     label: str
     selected: bool = False
+    disabled: bool = False
 
 
 @dataclass
@@ -171,7 +172,8 @@ class Column:
 @dataclass
 class Cell:
     # ``visible`` is False when the actor has no read/write access to the
-    # attribute, in which case the template renders nothing.
+    # attribute. Such a cell carries no value at all, and the template renders
+    # nothing for it.
     visible: bool
     kind: str
     text: str | None = None
@@ -219,6 +221,7 @@ class UserListView:
     status: str = ""
     school: str = ""
     group: str = ""
+    search_placeholder: str = ""
 
 
 @dataclass
@@ -343,24 +346,202 @@ def _format_role(schools: list[School], role: str, lang: str, selected_school: S
         return f"{_role_label(role, lang)} ({school.display_name})"
 
 
-def _text_cell(name: str, value: str | None, permissions: set[Permission]) -> Cell:
-    visible = _readable(name, permissions)
-    return Cell(visible=visible, kind="text", text=value)
+_DATE_FORMATS = {"en": "%Y-%m-%d", "de": "%d.%m.%Y"}
 
 
-def _list_cell(name: str, items: list[str], permissions: set[Permission]) -> Cell:
-    visible = _readable(name, permissions)
-    return Cell(visible=visible, kind="list", items=items if visible else [])
+def _date_text(value: date | None, lang: str) -> str | None:
+    return value.strftime(_DATE_FORMATS.get(lang, "%Y-%m-%d")) if value else None
 
 
-def _boolean_cell(name: str, activated: bool, permissions: set[Permission], lang: str) -> Cell:
-    visible = _readable(name, permissions)
+def _flag_text(value: bool | None, lang: str) -> str | None:
+    """Yes or no, or ``None`` when the source cannot tell: an unknown value is not a no."""
+    if value is None:
+        return None
+    return _("Yes", lang=lang) if value else _("No", lang=lang)
+
+
+def _text_cell(text: str | None) -> Cell:
+    return Cell(visible=True, kind="text", text=text)
+
+
+def _activated_cell(activated: bool, lang: str) -> Cell:
     return Cell(
-        visible=visible,
+        visible=True,
         kind="boolean",
         activated=activated,
         text=_("Activated", lang=lang) if activated else _("Deactivated", lang=lang),
     )
+
+
+# ---------------------------------------------------------------------------
+# Columns of the user table
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class _RowContext:
+    """What a column needs, besides the user's attributes, to fill its cell."""
+
+    schools: list[School]
+    lang: str
+    selected_school: School | None
+
+
+@dataclass(frozen=True)
+class _UserColumn:
+    """One column the user table can show.
+
+    ``key`` is the value the column menu sends, and also the attribute name the
+    actor's ``read-<key>`` permission is looked up by - so a column cannot show
+    an attribute under a permission meant for another one. ``cell`` is only
+    called when the actor holds that permission.
+    """
+
+    key: str
+    # An ``N_()`` msgid, translated when the table is built.
+    label: str
+    cell: Callable[[UserAttributes, _RowContext], Cell]
+    searchable: bool = False
+    # Shown to whoever has not picked any columns yet.
+    default: bool = False
+    # Shown whatever the pick: without them a row would not say whose it is.
+    always_shown: bool = False
+
+
+# Joins the keys of a column selection. Not a comma, which a URL percent-encodes:
+# the value travels as a query parameter and sits in a cookie.
+COLUMN_SEPARATOR = "."
+
+# Kelvin only sends the flag this column shows when its mapped_udm_properties.json
+# lists pwdChangeNextLogin, so not every installation can offer the column.
+CHANGE_ON_NEXT_LOGIN_COLUMN = "change_password_on_next_login"
+
+# The table's order. The menu shows or hides columns but cannot move them.
+_USER_COLUMNS: tuple[_UserColumn, ...] = (
+    _UserColumn(
+        "last_name",
+        N_("Last name"),
+        lambda user, _row: _text_cell(user.last_name),
+        searchable=True,
+        default=True,
+        always_shown=True,
+    ),
+    _UserColumn(
+        "first_name",
+        N_("First name"),
+        lambda user, _row: _text_cell(user.first_name),
+        searchable=True,
+        default=True,
+        always_shown=True,
+    ),
+    _UserColumn(
+        "username",
+        N_("Username"),
+        lambda user, _row: _text_cell(user.username),
+        searchable=True,
+        default=True,
+        always_shown=True,
+    ),
+    _UserColumn("email", N_("Email"), lambda user, _row: _text_cell(user.email), searchable=True),
+    _UserColumn(
+        "roles",
+        N_("Roles"),
+        lambda user, row: Cell(
+            visible=True,
+            kind="list",
+            items=[
+                _format_role(row.schools, role, row.lang, row.selected_school) for role in user.roles
+            ],
+        ),
+        default=True,
+    ),
+    _UserColumn(
+        "activated",
+        N_("Activated"),
+        lambda user, row: _activated_cell(not user.disabled, row.lang),
+        default=True,
+    ),
+    _UserColumn(
+        CHANGE_ON_NEXT_LOGIN_COLUMN,
+        N_("Must change password"),
+        lambda user, row: _text_cell(_flag_text(user.change_password_on_next_login, row.lang)),
+    ),
+    _UserColumn(
+        "expiration_date",
+        N_("Account expiration date"),
+        lambda user, row: _text_cell(_date_text(user.expiration_date, row.lang)),
+    ),
+    _UserColumn(
+        "birthday",
+        N_("Birthday"),
+        lambda user, row: _text_cell(_date_text(user.birthday, row.lang)),
+    ),
+)
+
+
+_ALL_COLUMN_KEYS = tuple(column.key for column in _USER_COLUMNS)
+_ALWAYS_SHOWN_COLUMN_KEYS = frozenset(column.key for column in _USER_COLUMNS if column.always_shown)
+
+
+@dataclass(frozen=True)
+class ColumnSelection:
+    """The columns picked to be shown, in the table's order."""
+
+    keys: tuple[str, ...]
+    # What the column menu offers: every column the backend can fill.
+    offered: tuple[str, ...] = _ALL_COLUMN_KEYS
+
+    @property
+    def columns(self) -> list[_UserColumn]:
+        return [column for column in _USER_COLUMNS if column.key in self.keys]
+
+    @property
+    def value(self) -> str:
+        """The selection as the column menu sends it and the cookie keeps it."""
+        return COLUMN_SEPARATOR.join(self.keys)
+
+
+DEFAULT_COLUMNS = ColumnSelection(tuple(column.key for column in _USER_COLUMNS if column.default))
+
+
+def column_selection(raw: str | None, change_on_next_login_exposed: bool = True) -> ColumnSelection:
+    """Read a ``COLUMN_SEPARATOR``-joined column selection; ``None`` is "never picked".
+
+    The always-shown columns join every selection, whether it names them or
+    not. The menu always sends them, so a selection naming no known column did
+    not come from it - it was kept from a release with other columns, or edited
+    by hand - and falls back to the defaults.
+
+    When ``change_on_next_login_exposed`` is false, the backend has that flag
+    for no user, so the column would be empty in every row and only make the
+    user wonder why. It is then neither offered nor shown.
+    """
+    offered = tuple(
+        key
+        for key in _ALL_COLUMN_KEYS
+        if change_on_next_login_exposed or key != CHANGE_ON_NEXT_LOGIN_COLUMN
+    )
+    if raw is None:
+        return ColumnSelection(DEFAULT_COLUMNS.keys, offered)
+    wanted = {part.strip() for part in raw.split(COLUMN_SEPARATOR)}
+    if not any(key in wanted for key in offered):
+        logger.debug("Ignored a column selection naming no known column.", value=raw)
+        return ColumnSelection(DEFAULT_COLUMNS.keys, offered)
+    return ColumnSelection(
+        tuple(key for key in offered if key in wanted or key in _ALWAYS_SHOWN_COLUMN_KEYS),
+        offered,
+    )
+
+
+def build_column_options(lang: str, selection: ColumnSelection) -> list[Option]:
+    return [
+        Option(
+            value=column.key,
+            label=_(column.label, lang=lang),
+            selected=column.key in selection.keys,
+            disabled=column.always_shown,
+        )
+        for column in _USER_COLUMNS
+        if column.key in selection.offered
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -464,15 +645,22 @@ def build_role_options(lang: str, selected: str = "") -> list[Option]:
     ]
 
 
-def empty_user_list_view(lang: str, hint: str = "", school: str = "", group: str = "") -> UserListView:
+def empty_user_list_view(
+    lang: str,
+    hint: str = "",
+    school: str = "",
+    group: str = "",
+    columns: ColumnSelection = DEFAULT_COLUMNS,
+) -> UserListView:
     """A table with no rows, saying why rather than showing an empty result."""
     return UserListView(
-        columns=list_columns(lang),
+        columns=list_columns(lang, columns),
         rows=[],
         hint=hint,
         status=_status([], hint, "", lang),
         school=school,
         group=group,
+        search_placeholder=_search_placeholder(columns, lang),
     )
 
 
@@ -490,34 +678,27 @@ def _status(rows: list[Row], hint: str, query: str, lang: str) -> str:
     return _("Users found: {count}.", lang=lang).format(count=len(rows))
 
 
-def list_columns(lang: str) -> list[Column]:
-    return [
-        Column(label=_("Last name", lang=lang)),
-        Column(label=_("First name", lang=lang)),
-        Column(label=_("Username", lang=lang)),
-        Column(label=_("Roles", lang=lang)),
-        Column(label=_("Activated", lang=lang)),
-    ]
+def _search_placeholder(columns: ColumnSelection, lang: str) -> str:
+    """Only email is checked: it is the only searchable column the user can hide."""
+    if "email" in columns.keys:
+        return _("Search shown names, usernames and email addresses", lang=lang)
+    return _("Search shown names and usernames", lang=lang)
+
+
+def list_columns(lang: str, columns: ColumnSelection = DEFAULT_COLUMNS) -> list[Column]:
+    return [Column(label=_(column.label, lang=lang)) for column in columns.columns]
 
 
 def _user_cells(
-    user: User,
-    data: UserListData,
-    permissions: set[Permission],
-    lang: str,
-    selected_school: School | None,
+    user: User, columns: list[_UserColumn], permissions: set[Permission], row: _RowContext
 ) -> list[Cell]:
-    attributes = user.attributes
     return [
-        _text_cell("last_name", attributes.last_name, permissions),
-        _text_cell("first_name", attributes.first_name, permissions),
-        _text_cell("username", attributes.username, permissions),
-        _list_cell(
-            "roles",
-            [_format_role(data.schools, role, lang, selected_school) for role in attributes.roles],
-            permissions,
-        ),
-        _boolean_cell("activated", not attributes.disabled, permissions, lang),
+        (
+            column.cell(user.attributes, row)
+            if _readable(column.key, permissions)
+            else Cell(visible=False, kind="hidden")
+        )
+        for column in columns
     ]
 
 
@@ -542,14 +723,19 @@ def _search_terms(query: str) -> list[str]:
     return list(dict.fromkeys(_fold(term) for term in query.split()))
 
 
-def _matches(cells: list[Cell], terms: list[str]) -> bool:
-    """Whether every term is part of some text the row shows.
+def _matches(columns: list[_UserColumn], cells: list[Cell], terms: list[str]) -> bool:
+    """Whether every term is part of some text the row shows in a searchable column.
 
     Only what the actor can read takes part: a match on a hidden attribute would
     keep its row, and typing guesses would read the attribute out row by row.
-    Searching the cells, not the user, is what rules that out.
+    Searching the cells, not the user, is what rules that out - and it is also
+    what keeps a column the user hid out of the search.
     """
-    texts = [_fold(cell.text) for cell in cells if cell.visible and cell.kind == "text" and cell.text]
+    texts = [
+        _fold(cell.text)
+        for column, cell in zip(columns, cells, strict=True)
+        if column.searchable and cell.visible and cell.text
+    ]
     return all(any(term in text for text in texts) for term in terms)
 
 
@@ -570,10 +756,13 @@ def build_user_list(
     selected_school: School | None,
     group_label: str = "",
     query: str = "",
+    columns: ColumnSelection = DEFAULT_COLUMNS,
 ) -> UserListView:
     rows: list[Row] = []
     hidden = 0
     terms = _search_terms(query)
+    shown = columns.columns
+    context = _RowContext(schools=data.schools, lang=lang, selected_school=selected_school)
     for user in data.users:
         permissions = set(data.permissions.get(user.id, []))
         # A user is only listed if the actor holds at least one permission on
@@ -582,7 +771,7 @@ def build_user_list(
             hidden += 1
             continue
         try:
-            cells = _user_cells(user, data, permissions, lang, selected_school)
+            cells = _user_cells(user, shown, permissions, context)
         except KeyError as exc:
             # TODO univention/dev/education/user-management#214
             #      Handle this properly and context dependent, e.g. as a toast for the user.
@@ -594,7 +783,7 @@ def build_user_list(
                 candidate_count=exc.args[1],
             )
             raise
-        if terms and not _matches(cells, terms):
+        if terms and not _matches(shown, cells, terms):
             continue
         resettable = Permission.write_password in permissions
         rows.append(
@@ -626,12 +815,13 @@ def build_user_list(
             # "No users found." would blame the group for what the search did.
             hint = _("No users match “{query}”.", lang=lang).format(query=query)
     return UserListView(
-        columns=list_columns(lang),
+        columns=list_columns(lang, columns),
         rows=rows,
         hint=hint,
         status=_status(rows, hint, query, lang),
         school=selected_school.display_name if selected_school else "",
         group=group_label,
+        search_placeholder=_search_placeholder(columns, lang),
     )
 
 

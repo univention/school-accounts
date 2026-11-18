@@ -119,8 +119,13 @@ SPDX-License-Identifier: AGPL-3.0-only
     --color-neutral-content: var(--color-gray-800);
   }
 
-  #results-region.htmx-request u-table > :not([slot="header"]) {
+  #results-region.htmx-request u-table > :not([slot="header"]),
+  #results-region.htmx-request .table-hint {
     display: none;
+  }
+
+  .table-hint {
+    text-align: center;
   }
 
   #results-region {
@@ -191,6 +196,46 @@ SPDX-License-Identifier: AGPL-3.0-only
     box-shadow: 0 2px 6px color-mix(in oklab, var(--color-base-content) 25%, transparent);
   }
 
+  /* The design system places a .dropdown popover but draws no panel for it.
+     span-left: the button sits at the right edge, so the menu opens leftwards. */
+  #column-menu {
+    --anchor-h: span-left;
+    padding: calc(var(--spacing) * 3);
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--radius-box);
+    background-color: var(--color-base-100);
+    box-shadow: 0 0.25rem 0.75rem color-mix(in oklab, var(--color-base-content) 15%, transparent);
+  }
+
+  /* Groups the boxes for assistive technology only, so without the browser's frame. */
+  #column-menu fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  #column-menu label {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--spacing) * 2);
+    padding-block: var(--spacing);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* A column the table always shows. The design system only fades the box itself. */
+  #column-menu label:has(input:disabled) {
+    color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+    cursor: not-allowed;
+  }
+
+  #column-menu .column-menu-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: calc(var(--spacing) * 2);
+  }
+
   /* The design system ships no progress bar, so the app draws its own:
      an indeterminate bar out of flow, so it keeps no column gap. */
   #results-region > progress {
@@ -239,7 +284,7 @@ SPDX-License-Identifier: AGPL-3.0-only
   // nothing, but at once on keyboard focus and right after another tooltip closed, so
   // moving along a row of them does not wait each time. Placed below its element,
   // above where there is no room, kept inside the window. An empty or absent text
-  // shows nothing.
+  // shows nothing, and neither does the button of an open popup, which it would cover.
   // Installed once, like the focus restore below: a history restore runs this script
   // again, and swaps in a new #tooltip, so it is looked up where it is used.
   (() => {
@@ -265,6 +310,7 @@ SPDX-License-Identifier: AGPL-3.0-only
       const tip = popup()
       // A swap may have removed it while the timer ran.
       if (!text || !element.isConnected || !tip) return hide()
+      if (element.popoverTargetElement?.matches(":popover-open")) return hide()
       tip.textContent = text
       if (!tip.matches(":popover-open")) tip.showPopover()
       const at = element.getBoundingClientRect()
@@ -480,6 +526,42 @@ SPDX-License-Identifier: AGPL-3.0-only
       Array.from(region.querySelectorAll("[data-target-id]"), (el) => el.dataset.targetId),
     )
     Alpine.$data(document.querySelector("#selection-form [x-data]")).keepOnly(failed)
+  }
+
+  function renderedColumns() {
+    return document.querySelector("#user-rows [data-columns]")?.dataset.columns
+  }
+
+  function pickedColumns(picker) {
+    return Array.from(picker.querySelectorAll("input[type=checkbox]:checked"), (box) => box.value)
+      .join({{ column_separator | tojson }})
+  }
+
+  // Registered once: a history restore swaps the body, which runs this script again.
+  if (!window.columnMenuInstalled) {
+    window.columnMenuInstalled = true
+    document.addEventListener("htmx:afterSwap", () => {
+      const placeholder = document.querySelector("#user-rows [data-search-placeholder]")?.dataset.searchPlaceholder
+      const box = document.getElementById("user-search")
+      if (box && placeholder) box.setAttribute("placeholder", placeholder)
+    })
+    // The menu opens on the columns the table shows, so ticks closed without Apply,
+    // or applied by a request that failed, are gone. On opening rather than closing:
+    // Apply closes the menu too, and an Apply queued behind a search reads the ticks
+    // only when it goes out, so a reset on closing would overwrite them.
+    // beforetoggle does not bubble, but a capturing listener still sees it.
+    document.addEventListener("beforetoggle", (event) => {
+      if (event.target.id !== "column-menu" || event.newState !== "open") return
+      const shown = renderedColumns()
+      if (shown !== undefined) tickColumnMenu(shown)
+    }, true)
+  }
+
+  function tickColumnMenu(shown) {
+    const keys = shown.split({{ column_separator | tojson }})
+    for (const box of document.querySelectorAll("#column-menu input[type=checkbox]")) {
+      if (!box.disabled) box.checked = keys.includes(box.value)
+    }
   }
 
   document.addEventListener("alpine:init", () => {

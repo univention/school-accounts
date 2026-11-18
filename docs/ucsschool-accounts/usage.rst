@@ -42,22 +42,68 @@ follow these steps:
 The list view shows the users matching your selection
 with the columns *Last name*, *First name*, *Username*, *Roles*, and *Activated*.
 It shows only the users whose data you have permission to read.
+To show other columns, see :ref:`usage-choose-columns`.
 
 To narrow the list, enter one or more words in the search field.
 The list then shows only the users for whom every word appears
-in the first name, last name, or username.
+in the first name, last name, username, or email address.
 
-The words can match different names:
+The words can match different columns:
 for example, ``anna müller`` finds the user with the first name ``Anna``
 and the last name ``Müller``.
 The search ignores capitalization and accents:
 for example, ``muller`` finds ``Müller``.
-It only searches the names that the list shows you,
+It only searches the values that the list shows you,
+so a hidden column isn't part of the search,
 and it stays active when you select another school, class, work group, or role.
 
 The browser address contains the selected school, group, role, and search.
 You can bookmark or share it,
 and it opens the same list for every user who has the same permissions.
+With a search, the list also depends on the columns that the browser shows,
+which the address doesn't contain:
+for example, a search for an email address finds nobody
+in a browser that hides the column *Email*.
+For the columns, see :ref:`usage-choose-columns`.
+
+.. _usage-choose-columns:
+
+Choose the columns
+==================
+
+To choose the columns that the list view shows,
+click the cogwheel button :guilabel:`Columns` preceding the table.
+A menu lists every column that the list view can show, in the order of the table:
+
+* *Last name*, *First name*, and *Username*
+* *Email*
+* *Roles*
+* *Activated*
+* *Must change password*: whether the user has to choose a new password at the next login
+* *Account expiration date*
+* *Birthday*
+
+To show or hide a column, select or clear its checkbox.
+The table always shows the columns *Last name*, *First name*, and *Username*,
+so their checkboxes stay selected and you can't clear them.
+To show your changes in the table, click :guilabel:`Apply`, which also closes the menu.
+To close the menu without changing the table, press :kbd:`Esc` or click outside of it.
+The menu then drops your changes.
+You can't change the order of the columns.
+
+The search covers only the columns *Last name*, *First name*, *Username*, and *Email*,
+and only while the table shows them.
+The other columns aren't part of the search.
+
+A cell stays empty when the user has no value for the attribute,
+or when you don't have permission to read it.
+The menu only offers the column *Must change password*
+when the *Kelvin REST API* exposes the UDM property ``pwdChangeNextLogin`` of users,
+see :ref:`troubleshooting-must-change-password`.
+
+The browser keeps your choice of columns in a cookie for a year,
+so the list view shows the same columns when you return to it in the same browser.
+Another browser, and another user who opens a link that you shared, sees their own choice of columns.
 
 .. _usage-export-users:
 
