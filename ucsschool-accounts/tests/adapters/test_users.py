@@ -150,6 +150,43 @@ class TestKelvinUsersPersistenceAdapter:
         assert result == User(id=input_data["id"], attributes=UserAttributes(**input_data["attributes"]))
 
     @pytest.mark.parametrize(
+        ("udm_properties", "expected"),
+        [
+            ({"pwdChangeNextLogin": True}, True),
+            ({"pwdChangeNextLogin": "1"}, True),
+            ({"pwdChangeNextLogin": False}, False),
+            ({"pwdChangeNextLogin": "0"}, False),
+            ({"title": "x"}, None),
+        ],
+    )
+    def test_user_from_kelvin_user_reads_the_change_on_next_login_flag(
+        self,
+        adapter: KelvinUsersPersistenceAdapter,
+        make_kelvin_user_from_data: Callable[[dict[str, Any]], MagicMock],
+        udm_properties: dict[str, object],
+        expected: bool | None,
+    ):
+        """An unmapped flag is unknown, not "no": nothing says the user need not change it."""
+        kelvin_user = make_kelvin_user_from_data(
+            {
+                "id": "test_user1",
+                "attributes": {
+                    "disabled": False,
+                    "first_name": "firstname",
+                    "last_name": "lastname",
+                    "roles": ["student:school:test_school1"],
+                    "schools": ["test_school1"],
+                    "school_classes": {},
+                    "username": "test_user1",
+                    "work_groups": {},
+                },
+            }
+        )
+        kelvin_user.udm_properties = udm_properties
+        result = adapter._user_from_kelvin_user(kelvin_user)
+        assert result.attributes.change_password_on_next_login is expected
+
+    @pytest.mark.parametrize(
         "input_data",
         [
             {
@@ -1026,6 +1063,7 @@ class TestFileUsersPersistenceAdapter:
                     "school_admin:school:test_school2",
                 ],
                 password="new-password",
+                change_password_on_next_login=False,
             ),
         )
         # set_password rewrites the whole store through dump_json, so every other

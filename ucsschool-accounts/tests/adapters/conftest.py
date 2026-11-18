@@ -87,6 +87,9 @@ def make_kelvin_user_from_data(mocker: MockerFixture) -> Callable[[dict[str, Any
         kelvin_user.email = attributes.get("email", None)
         kelvin_user.birthday = attributes.get("birthday", None)
         kelvin_user.expiration_date = attributes.get("expiration_date", None)
+        # Kelvin carries the flag as a UDM property, and only when it is mapped.
+        flag = attributes.get("change_password_on_next_login")
+        kelvin_user.udm_properties = {} if flag is None else {"pwdChangeNextLogin": flag}
         return kelvin_user
 
     return _make_kelvin_user_from_data

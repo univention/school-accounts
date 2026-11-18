@@ -9,7 +9,7 @@
 #
 
 # shellcheck disable=SC2034
-VERSION=6
+VERSION=7
 
 . /usr/share/univention-join/joinscripthelper.lib || exit 1
 . /usr/share/univention-appcenter/joinscripthelper.sh || exit 1

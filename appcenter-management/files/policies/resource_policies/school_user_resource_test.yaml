@@ -751,7 +751,7 @@ tests:
           write-password: EFFECT_DENY
 
   # Which records a guardian may touch, not which attributes - the attribute set
-  # is pinned by "every read rule grants the same eleven attributes" below.
+  # is pinned by "every read rule grants the same attributes" below.
   - name: a legal guardian reads and resets their own wards only
     input:
       principals: [mallory_legal_guardian]
@@ -1419,15 +1419,14 @@ tests:
           read-first_name: EFFECT_ALLOW
           write-password: EFFECT_ALLOW
 
-  # Every read rule grants the same eleven attributes, and until this test only
-  # the guardian rule had them pinned - read-first_name stood in for the set
-  # everywhere else, so six of the eleven could be dropped from the teacher, the
-  # school_admin and the self rule without a single failure.
+  # Every read rule grants the same attributes. The other tests let read-first_name
+  # stand in for the set, so without this one an attribute could be dropped from
+  # the teacher, the school_admin or the self rule without a single failure.
   #
   # zoe is readable by all three of the reset routes at once, so one expectation
   # covers the teacher, school_admin and guardian rules; bob's own record covers
   # the self rule, and dave reading it covers school_admin a second way.
-  - name: every read rule grants the same eleven attributes
+  - name: every read rule grants the same attributes
     input:
       principalGroups: [every_reset_route]
       resources: [zoe_student_school1_admin_school2, bob_self]
@@ -1443,6 +1442,7 @@ tests:
         - read-email
         - read-birthday
         - read-expiration_date
+        - read-change_password_on_next_login
     expected:
       - principalGroups: [every_reset_route]
         resource: zoe_student_school1_admin_school2
@@ -1458,6 +1458,7 @@ tests:
           read-email: EFFECT_ALLOW
           read-birthday: EFFECT_ALLOW
           read-expiration_date: EFFECT_ALLOW
+          read-change_password_on_next_login: EFFECT_ALLOW
       - principals: [bob_teacher_school1, dave_school_admin_school1]
         resource: bob_self
         actions:
@@ -1472,6 +1473,7 @@ tests:
           read-email: EFFECT_ALLOW
           read-birthday: EFFECT_ALLOW
           read-expiration_date: EFFECT_ALLOW
+          read-change_password_on_next_login: EFFECT_ALLOW
 
   # The school_admin route seen from the other school. Every other school_admin
   # assertion here runs from school1, so this is the only test that shows an

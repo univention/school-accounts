@@ -47,6 +47,17 @@ _UDM_CHANGE_ON_NEXT_LOGIN = "pwdChangeNextLogin"
 _UDM_OVERRIDE_PW_HISTORY = "overridePWHistory"
 
 
+def _udm_flag(udm_properties: dict[str, object], name: str) -> bool | None:
+    """A UDM boolean property, or ``None`` when Kelvin is not configured to send it.
+
+    Kelvin passes the value on as UDM hands it over: a bool where UDM's encoder
+    decodes it, the raw ``"1"``/``"0"`` string where none does.
+    """
+    if name not in udm_properties:
+        return None
+    return udm_properties[name] in (True, "1")
+
+
 def _udm_messages(raw: object) -> list[str]:
     """The ``msg`` of every entry in a UDM error payload, in order; empty for any other shape."""
     entries = cast("list[object]", raw) if isinstance(raw, list) else [raw]
@@ -109,9 +120,8 @@ class KelvinUsersPersistenceAdapter(UsersPersistencePort, KelvinPersistenceBaseA
         return self._change_on_next_login_supported
 
     def _user_from_kelvin_user(self, kelvin_user: KelvinUser) -> User:
-        self._change_on_next_login_supported = _UDM_CHANGE_ON_NEXT_LOGIN in (
-            kelvin_user.udm_properties or {}
-        )
+        udm_properties = kelvin_user.udm_properties or {}
+        self._change_on_next_login_supported = _UDM_CHANGE_ON_NEXT_LOGIN in udm_properties
         self.fetched_this_request[kelvin_user.name] = kelvin_user
         return User(
             id=kelvin_user.name,
@@ -129,6 +139,7 @@ class KelvinUsersPersistenceAdapter(UsersPersistencePort, KelvinPersistenceBaseA
                 email=kelvin_user.email,
                 birthday=kelvin_user.birthday,
                 expiration_date=kelvin_user.expiration_date,
+                change_password_on_next_login=_udm_flag(udm_properties, _UDM_CHANGE_ON_NEXT_LOGIN),
             ),
         )
 

@@ -84,6 +84,7 @@ resourcePolicy:
         - read-email
         - read-birthday
         - read-expiration_date
+        - read-change_password_on_next_login
       effect: EFFECT_ALLOW
       derivedRoles:
         - self
@@ -103,6 +104,7 @@ resourcePolicy:
         - read-email
         - read-birthday
         - read-expiration_date
+        - read-change_password_on_next_login
       effect: EFFECT_ALLOW
       derivedRoles:
         - teacher
@@ -125,6 +127,7 @@ resourcePolicy:
         - read-email
         - read-birthday
         - read-expiration_date
+        - read-change_password_on_next_login
       effect: EFFECT_ALLOW
       derivedRoles:
         - school_admin
@@ -141,6 +144,7 @@ resourcePolicy:
         - read-email
         - read-birthday
         - read-expiration_date
+        - read-change_password_on_next_login
       effect: EFFECT_ALLOW
       roles:
         - "ucsschool:user"

@@ -1,5 +1,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Univention GmbH
 # SPDX-License-Identifier: AGPL-3.0-only
+from __future__ import annotations
+
 import datetime
 from enum import StrEnum, auto
 from typing import TypeAlias
@@ -32,7 +34,9 @@ class UserAttributes(BaseModel):
     legal_wards: list[str] = []
     legal_guardians: list[str] = []
     password: str | None = None
-    change_password_on_next_login: bool = False
+    # None when the source cannot tell: Kelvin only sends the flag when its
+    # ``mapped_udm_properties.json`` lists ``pwdChangeNextLogin``.
+    change_password_on_next_login: bool | None = None
     email: str | None = None
     birthday: datetime.date | None = None
     expiration_date: datetime.date | None = None
@@ -154,4 +158,5 @@ class Permission(StrEnum):
     read_email = "read-email"
     read_birthday = "read-birthday"
     read_expiration_date = "read-expiration_date"
+    read_change_password_on_next_login = "read-change_password_on_next_login"
     write_password = "write-password"  # nosec B105
