@@ -488,13 +488,15 @@ The module docstring in
 [ucsschool-accounts/tests/frontend/seed.py](ucsschool-accounts/tests/frontend/seed.py)
 has the detail.
 
-Every context runs at a fixed 1180x840 viewport,
+Every context runs at a fixed 1180x900 viewport,
 set in `browser_context_args` in
 [ucsschool-accounts/tests/frontend/conftest.py](ucsschool-accounts/tests/frontend/conftest.py),
 rather than at Playwright's 1280x720 default.
-840 is the smallest height the list view fits in:
-the page does not scroll, so below it the filter column
+900 is a small height the list view fits in, with a line to spare:
+the page does not scroll, so in a lower window the filter column
 keeps no room for the group control and no way to reach it.
+At 840 the group list fitted only while the heading "Classes & Work Groups"
+stayed on one line, which depends on the machine's font rendering.
 The number is what today's layout happens to need,
 not a minimum the design commits to --
 an iPad 10 in landscape (820) already falls under it.
