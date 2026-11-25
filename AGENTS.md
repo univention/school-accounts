@@ -623,10 +623,10 @@ no access token is stored) rather than restating what the code does.
 - `ucsschool-accounts/uv.lock` is managed by `uv` and checked by a pre-commit `uv-lock` hook — don't edit by hand. To add a dependency, run
   `uv add <package>` inside the relevant package directory, which updates that package's
   `pyproject.toml` and lockfile together, instead of editing either file manually.
-  The `Dockerfile` installs every dependency group, `dev` included
+  The `Dockerfile` installs only the `test` group
   (univention/dev/education/school-accounts#257),
-  so a tool nothing in the image runs gets its own group and a `--no-group` there,
-  as ty's `typecheck` group does.
+  and `dev` includes `test`:
+  a package the tests import goes into `test`, any other tool into `dev`.
 
 ## Documentation and Changelog Requirements
 

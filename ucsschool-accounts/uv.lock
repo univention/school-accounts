@@ -1811,10 +1811,18 @@ dev = [
     { name = "pytest-cov" },
     { name = "pytest-mock" },
     { name = "pytest-playwright" },
+    { name = "ty" },
     { name = "watchfiles" },
 ]
-typecheck = [
-    { name = "ty" },
+test = [
+    { name = "faker" },
+    { name = "httpx" },
+    { name = "nest-asyncio" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "pytest-mock" },
+    { name = "pytest-playwright" },
 ]
 
 [package.metadata]
@@ -1857,9 +1865,19 @@ dev = [
     { name = "pytest-cov", specifier = ">=4.1.0" },
     { name = "pytest-mock", specifier = ">=3.12.0" },
     { name = "pytest-playwright", specifier = ">=0.7.0" },
+    { name = "ty", specifier = "==0.0.107" },
     { name = "watchfiles", specifier = ">=1.0.0" },
 ]
-typecheck = [{ name = "ty", specifier = "==0.0.107" }]
+test = [
+    { name = "faker", specifier = ">=24.2.0" },
+    { name = "httpx", specifier = ">=0.27.0,<0.28.0" },
+    { name = "nest-asyncio", specifier = ">=1.6.0" },
+    { name = "pytest", specifier = ">=7.4.4" },
+    { name = "pytest-asyncio", specifier = ">=0.23.4" },
+    { name = "pytest-cov", specifier = ">=4.1.0" },
+    { name = "pytest-mock", specifier = ">=3.12.0" },
+    { name = "pytest-playwright", specifier = ">=0.7.0" },
+]
 
 [[package]]
 name = "urllib3"
