@@ -230,7 +230,11 @@ services:
     volumes: *default-volumes
     env_file:
       - path: .env
+      # Optional so the other tasks run without it: compose reads every service's
+      # env files, not only those of the services it starts. dev_run.sh refuses to
+      # start this one until the file exists.
       - path: .env.kelvin
+        required: false
     labels: *accounts-labels
     develop: *accounts-develop
   production_container:
