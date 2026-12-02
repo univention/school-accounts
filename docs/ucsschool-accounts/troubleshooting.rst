@@ -94,12 +94,17 @@ The column *Must change password* is missing
 
 The app reads whether a user has to change the password at the next login
 from the UDM property ``pwdChangeNextLogin``.
-The *Kelvin REST API* only exposes it when it's configured to,
+The *Kelvin REST API* only exposes the UDM properties
+that its file :file:`/etc/ucsschool/kelvin/mapped_udm_properties.json` lists,
 and the menu for the columns doesn't offer the column otherwise.
-To solve the problem, add ``pwdChangeNextLogin`` to the user properties
-in the *Kelvin REST API* file :file:`/etc/ucsschool/kelvin/mapped_udm_properties.json`.
+To solve the problem, add ``pwdChangeNextLogin`` to the list under the key ``user`` in that file
+on the system that :envvar:`ucsschool-accounts/kelvin/url` names,
+and restart the *Kelvin REST API* with ``univention-app restart ucsschool-kelvin-rest-api``.
 This also enables the option :guilabel:`User has to change the password at the next login`
 of the password reset.
+
+For more information, see :external+uv-school-kelvin:ref:`configuration-udm-properties`
+in :cite:t:`uv-school-kelvin`.
 
 .. _troubleshooting-security-token:
 

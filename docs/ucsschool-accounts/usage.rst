@@ -73,37 +73,26 @@ Choose the columns
 
 To choose the columns that the list view shows,
 click the cogwheel button :guilabel:`Columns` preceding the table.
-A menu lists every column that the list view can show, in the order of the table:
+The menu lists the columns in the fixed order of the table:
 
-* *Last name*, *First name*, and *Username*
+* *Last name*, *First name*, and *Username*, which the table always shows
 * *Email*
 * *Roles*
 * *Activated*
-* *Must change password*: whether the user has to choose a new password at the next login
+* *Must change password*: whether the user has to choose a new password at the next login.
+  The menu only offers it when the *Kelvin REST API* exposes the UDM property ``pwdChangeNextLogin``,
+  see :ref:`troubleshooting-must-change-password`.
 * *Account expiration date*
 * *Birthday*
 
-To show or hide a column, select or clear its checkbox.
-The table always shows the columns *Last name*, *First name*, and *Username*,
-so their checkboxes stay selected and you can't clear them.
-To show your changes in the table, click :guilabel:`Apply`, which also closes the menu.
+Select or clear the checkboxes,
+and click :guilabel:`Apply` to update the table and close the menu.
 To close the menu without changing the table, press :kbd:`Esc` or click outside of it.
-The menu then drops your changes.
-You can't change the order of the columns.
-
-The search covers only the columns *Last name*, *First name*, *Username*, and *Email*,
-and only while the table shows them.
-The other columns aren't part of the search.
 
 A cell stays empty when the user has no value for the attribute,
 or when you don't have permission to read it.
-The menu only offers the column *Must change password*
-when the *Kelvin REST API* exposes the UDM property ``pwdChangeNextLogin`` of users,
-see :ref:`troubleshooting-must-change-password`.
-
-The browser keeps your choice of columns in a cookie for a year,
-so the list view shows the same columns when you return to it in the same browser.
-Another browser, and another user who opens a link that you shared, sees their own choice of columns.
+The search covers only the columns *Last name*, *First name*, *Username*, and *Email*,
+and only while the table shows them.
 
 .. _usage-export-users:
 
