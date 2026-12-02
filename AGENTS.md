@@ -289,7 +289,9 @@ routes.py  →  business_logic.py  →  presentation.py  →  Jinja2 template
   (`_UserColumn.always_shown`) are ticked and disabled, and `column_selection()` adds them to
   any value, so no selection hides them. The ticks take effect only through the menu's Apply
   button (`#apply-columns`), which closes the popover (`popovertargetaction="hide"`) and
-  triggers the request on `#column-picker` (`hx-trigger="click from:#apply-columns"`).
+  triggers the request on `#column-picker` (`hx-trigger="click[columnsChanged()] from:#apply-columns"`).
+  The filter sends nothing when the ticks name the columns the table already shows
+  (`data-columns`); both list them in `presentation._USER_COLUMNS` order.
   Opening the menu re-ticks the columns the table shows (`data-columns`, from a capturing
   `beforetoggle` listener), so ticks closed without Apply, or applied by a failed request,
   are dropped. That happens on opening, not closing: `queue last` evaluates `hx-vals` only
@@ -299,6 +301,18 @@ routes.py  →  business_logic.py  →  presentation.py  →  Jinja2 template
   focus and the ticked users are re-ticked. Its `hx-indicator` is the region's progress bar alone: marking `#results-region`
   hides the rows, which is right for a filter change but would flicker for the same users.
   Apply replaces the history entry (`routes.COLUMNS_TRIGGER_IDS`), since the URL does not change.
+  The filter form, the role chips and the search box disable the cogwheel and Apply while
+  their listing loads (`hx-disabled-elt="#column-picker button"`; the filter form
+  disinherits it, or its school search and group cascade would too). An Apply would wait
+  behind the listing, and one behind a filter change was dropped: that change replaces the
+  region the picker sits in, and htmx sends nothing for an element that left the page.
+  Apply's own request disables the cogwheel (`#column-button`) but not Apply, which,
+  disabled inside its own click, would no longer close the menu: `popovertargetaction`
+  runs after the click's listeners. The closing menu hands the focus to the disabled
+  cogwheel, so it falls to the body; the picker's `hx-on::after-request` puts it back,
+  unless the user moved it on - htmx enables the cogwheel before that event, for an
+  answer, an error or an abort alike. A filter change while Apply loads still cancels
+  it (`replace`), dropping the pick.
 - A keyboard-operated control inside a swapped region needs a stable `id`:
   that is how `pages/user_list.html` puts the focus back on it after the swap.
 - The global error/redirect handling (`main.py:_html_error`, `not_authenticated_exception_handler`)

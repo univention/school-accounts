@@ -788,6 +788,30 @@ def test_closing_the_column_menu_drops_its_ticks(
 
 
 @pytest.mark.frontend
+def test_apply_on_the_columns_shown_sends_nothing(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """A tick taken back again leaves the columns as they are, so Apply only closes the
+    menu instead of fetching the same rows once more."""
+    list_school(school)
+    sent = _column_requests(signed_in)
+    _open_column_menu(signed_in)
+    _column_menu(signed_in).get_by_label("Email", exact=True).click()
+    _column_menu(signed_in).get_by_label("Email", exact=True).click()
+
+    signed_in.locator("#apply-columns").click()
+
+    expect(_column_menu(signed_in)).to_be_hidden()
+    expect(_column_button(signed_in)).to_be_enabled()
+    expect(_column_button(signed_in)).to_be_focused()
+    # Long enough for the request to have gone out.
+    signed_in.wait_for_timeout(500)
+    assert sent == []
+    _pick_columns(signed_in, "Email")
+    expect(_column_header(signed_in)).to_contain_text("Email")
+
+
+@pytest.mark.frontend
 def test_the_column_button_is_named_by_its_tooltip(
     signed_in: Page, list_school: Callable[..., None], school: str
 ) -> None:
@@ -811,6 +835,102 @@ def test_the_column_button_is_named_by_its_tooltip(
     # Longer than the tooltip's hover delay.
     signed_in.wait_for_timeout(600)
     expect(tooltip).to_be_hidden()
+
+
+def _column_button(page: Page) -> Locator:
+    return page.get_by_role("button", name="Columns", exact=True)
+
+
+@pytest.mark.frontend
+@pytest.mark.parametrize("listing", ["group change", "search"])
+def test_the_column_menu_is_off_while_a_listing_loads(
+    signed_in: Page, list_school: Callable[..., None], school: str, listed_user: str, listing: str
+) -> None:
+    """An Apply would wait for the listing, and one behind a group change was dropped
+    with the region it sat in. Both of the menu's buttons are off until the answer is in."""
+    list_school(school)
+    held: list[Route] = []
+
+    def hold_the_listing(route: Route) -> None:
+        if route.request.headers.get("hx-trigger") != "column-picker" and not held:
+            held.append(route)
+        else:
+            route.fallback()
+
+    signed_in.route(re.compile(r"/users\?"), hold_the_listing)
+    if listing == "search":
+        search_box(signed_in).fill(listed_user)
+    else:
+        signed_in.locator("#group-list").get_by_role("option").nth(1).click()
+    wait_until_held(signed_in, held)
+
+    expect(_column_button(signed_in)).to_be_disabled()
+    expect(signed_in.locator("#apply-columns")).to_be_disabled()
+    held[0].continue_()
+    expect(_column_button(signed_in)).to_be_enabled()
+    expect(signed_in.locator("#apply-columns")).to_be_enabled()
+    _pick_columns(signed_in, "Email")
+    expect(_column_header(signed_in)).to_contain_text("Email")
+
+
+@pytest.mark.frontend
+@pytest.mark.parametrize("answer", ["rows", "error"])
+def test_the_column_button_is_off_while_apply_loads_and_gets_the_focus_back(
+    signed_in: Page, list_school: Callable[..., None], school: str, answer: str
+) -> None:
+    """Apply disables the cogwheel too, so the focus the closing menu hands back to it
+    falls to the body. It comes back once the cogwheel is on again, answer or error."""
+    list_school(school)
+    held: list[Route] = []
+
+    def hold(route: Route) -> None:
+        held.append(route)
+
+    signed_in.route(re.compile(r"/users\?(.*&)?columns="), hold)
+    _open_column_menu(signed_in)
+    _column_menu(signed_in).get_by_label("Email", exact=True).click()
+    signed_in.locator("#apply-columns").click()
+    wait_until_held(signed_in, held)
+
+    expect(_column_button(signed_in)).to_be_disabled()
+    if answer == "rows":
+        held[0].continue_()
+        expect(_column_header(signed_in)).to_contain_text("Email")
+    else:
+        held[0].fulfill(status=502)
+        expect(signed_in.locator("#toast-region")).to_contain_text("An unexpected error occurred.")
+    expect(_column_button(signed_in)).to_be_enabled()
+    expect(_column_button(signed_in)).to_be_focused()
+
+
+@pytest.mark.frontend
+def test_apply_leaves_the_focus_where_the_user_moved_it(
+    signed_in: Page, list_school: Callable[..., None], school: str
+) -> None:
+    """The cogwheel takes the focus back only from the body, not from the search box."""
+    list_school(school)
+    held: list[Route] = []
+
+    def hold(route: Route) -> None:
+        held.append(route)
+
+    signed_in.route(re.compile(r"/users\?(.*&)?columns="), hold)
+    _pick_columns_without_waiting(signed_in, "Email")
+    wait_until_held(signed_in, held)
+    search_box(signed_in).focus()
+
+    held[0].continue_()
+
+    expect(_column_header(signed_in)).to_contain_text("Email")
+    expect(_column_button(signed_in)).to_be_enabled()
+    expect(search_box(signed_in)).to_be_focused()
+
+
+def _pick_columns_without_waiting(page: Page, *labels: str) -> None:
+    _open_column_menu(page)
+    for label in labels:
+        _column_menu(page).get_by_label(label, exact=True).click()
+    page.locator("#apply-columns").click()
 
 
 @pytest.mark.frontend

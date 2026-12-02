@@ -341,8 +341,9 @@ def test_users_list_renders_filter_form(test_client: TestClient):
     # or its fragment response would blank out the dependent filters. Nor its
     # indicator, or typing in an option filter would show the table as loading.
     # Nor hx-include (the role and the search box) or hx-sync: an option filter's
-    # own requests carry neither, and must not cancel a listing.
-    assert 'hx-disinherit="hx-select hx-indicator hx-include hx-sync"' in body
+    # own requests carry neither, and must not cancel a listing. Nor hx-disabled-elt:
+    # an option filter does not list, so it leaves the column menu on.
+    assert 'hx-disinherit="hx-select hx-indicator hx-include hx-sync hx-disabled-elt"' in body
     # While the results load, htmx marks the region and its bar shows.
     assert 'hx-indicator="#results-region"' in body
     assert '<progress class="htmx-indicator" aria-hidden="true"></progress>' in body
@@ -1023,8 +1024,9 @@ def test_the_column_menu_offers_every_column_with_the_defaults_ticked(
     assert _shown_columns(body) == "last_name.first_name.username.roles.activated"
     start = body.index('id="column-picker"')
     picker = body[start : body.index("<button", start)]
-    # Only Apply sends the ticks, not each tick on its own.
-    assert 'hx-trigger="click from:#apply-columns"' in picker
+    # Only Apply sends the ticks, not each tick on its own, and only when they differ
+    # from the columns shown.
+    assert 'hx-trigger="click[columnsChanged()] from:#apply-columns"' in picker
     assert "hx-vals='js:{columns: pickedColumns(this)}'" in picker
     # Swaps only the rows, like the search box: the same users come back.
     assert 'hx-include="#listed-filter, #user-search"' in picker
@@ -1051,6 +1053,35 @@ def test_the_column_menu_offers_every_column_with_the_defaults_ticked(
     assert '<div id="column-menu" popover class="dropdown"' in menu
     # Not posted along with the reset form it sits in.
     assert "name=" not in menu
+
+
+@pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])
+def test_every_listing_disables_the_column_menu(test_client: TestClient, params: dict[str, str]):
+    """An Apply that waited for a filter change was dropped with the region it sat in,
+    so the cogwheel and Apply are off while any listing loads. Apply's own turns off
+    the cogwheel, and hands the focus back to it once it is on again."""
+    body = _users_page(test_client, "en", **params)
+
+    def opening_tag(marker: str) -> str:
+        # Attribute values may hold a ">" themselves (hx-select="#user-rows > *").
+        start = body.rindex("<", 0, body.index(marker))
+        tag = re.match(r"""<[^\s>]+(?:"[^"]*"|'[^']*'|[^"'>])*>""", body[start:])
+        assert tag is not None
+        return tag[0]
+
+    disabling = 'hx-disabled-elt="#column-picker button"'
+    for marker in ('id="filter-form"', 'id="user-search"', 'id="role-filter"'):
+        assert disabling in opening_tag(marker), marker
+    # Not the school search or the group cascade inside the filter form.
+    assert 'hx-disinherit="hx-select hx-indicator hx-include hx-sync hx-disabled-elt"' in opening_tag(
+        'id="filter-form"'
+    )
+    assert body.count("hx-disabled-elt=") == 4
+    picker = opening_tag('id="column-picker"')
+    # Not Apply, which would no longer close the menu.
+    assert 'hx-disabled-elt="#column-button"' in picker
+    assert "document.getElementById('column-button')?.focus(" in picker
+    assert 'id="column-button"' in opening_tag('data-tooltip="Columns"')
 
 
 @pytest.mark.parametrize("params", [{}, {"school": "school1", "group": "all"}])

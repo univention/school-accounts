@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                text typed while a filter change loads.
                hx-select is for a search before a school is chosen, which the route answers with the whole page.
                Enter cannot submit the reset form: the input is in u-input's shadow root.
-               hx-sync: see #results-column in pages/user_list.html.
+               hx-sync: see #results-column in pages/user_list.html; hx-disabled-elt: see #column-picker.
                aria-busy: the rows leave the accessibility tree while a search loads (the
                htmx-request rule in pages/user_list.html); this says why.
                The auto margin takes the free space, so the box and the buttons sit together on the right. #}
@@ -69,6 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 hx-swap="innerHTML"
                 hx-indicator="#results-region"
                 hx-sync="#results-column:queue last"
+                hx-disabled-elt="#column-picker button"
                 hx-preserve
               ></u-input>
               {# Outside #user-rows, so a search's swap fills it instead of replacing it:
@@ -129,7 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-only
           {# Lives in this form for its place on the page, but filters like the
              sidebar: a GET takes no enclosing form, so it brings the sidebar's
              school and group itself, and the sidebar brings the role back.
-             hx-sync: see #results-column in pages/user_list.html.
+             hx-sync: see #results-column in pages/user_list.html; hx-disabled-elt: see #column-picker.
              The chip ids are how focus finds the clicked chip again after the swap;
              "All" is found by the host id, which delegates the focus to the button. #}
           <u-filter-chips
@@ -146,6 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             hx-swap="outerHTML"
             hx-indicator="#results-region"
             hx-sync="#results-column:replace"
+            hx-disabled-elt="#column-picker button"
           >
             {% for option in roles %}
             <u-filter-chip id="role-filter-{{ option.value }}" value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</u-filter-chip>
@@ -160,11 +162,24 @@ SPDX-License-Identifier: AGPL-3.0-only
              The indicator is the progress bar alone: marking the region hides the rows,
              though the same users come back with the new columns.
              Native checkboxes, not u-checkbox, which ignores clicks on its label.
-             None carries a name, or the reset form would post them. #}
+             None carries a name, or the reset form would post them.
+             Its buttons are disabled while a listing loads (hx-disabled-elt here and on
+             the filter form, the role chips and the search box). An Apply would wait for
+             the listing in the #results-column queue, and one behind a filter change was
+             dropped: that change replaces this region, and htmx sends nothing for an
+             element that left the page. Apply's own request disables the cogwheel too,
+             so the same users are not rendered once per click. Not Apply itself: disabled
+             inside its own click, it would no longer close the menu (popovertargetaction
+             runs after the click's listeners), and with the menu closed and the cogwheel
+             off it cannot be reached anyway.
+             after-request: the closing menu hands the focus back to the cogwheel, which
+             is disabled by then, so the focus falls to the body. htmx enables it
+             again before this event, whether the request was answered, failed or
+             cancelled; the cogwheel gets the focus back unless the user has moved it on. #}
           <div
             id="column-picker"
             hx-get="{{ frontend_prefix }}/users"
-            hx-trigger="click from:#apply-columns"
+            hx-trigger="click[columnsChanged()] from:#apply-columns"
             hx-vals='js:{columns: pickedColumns(this)}'
             hx-include="#listed-filter, #user-search"
             hx-target="#user-rows"
@@ -172,12 +187,15 @@ SPDX-License-Identifier: AGPL-3.0-only
             hx-swap="innerHTML"
             hx-indicator="#results-region > progress"
             hx-sync="#results-column:queue last"
+            hx-disabled-elt="#column-button"
+            hx-on::after-request="if (document.activeElement === document.body) document.getElementById('column-button')?.focus({ preventScroll: true })"
           >
             {# Only an icon shows, so the tooltip names the button for the eye. Its
                accessible name is hidden text, not aria-label: a name that no visible
                text of the button contains fails WCAG's label-in-name rule. #}
             <button
               type="button"
+              id="column-button"
               class="btn btn-sm btn-square"
               popovertarget="column-menu"
               data-tooltip="{{ _('Columns') }}"

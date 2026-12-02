@@ -20,7 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
         <u-vstack basis="sm" gap="md" align="stretch" justify="start">
           {# The delay is required, not cosmetic: a list select publishes its new
              form value in a Lit update, one tick after the event, so serialising
-             immediately would send the previous selection. #}
+             immediately would send the previous selection.
+             hx-disabled-elt: see #column-picker in fragments/user_table.html; disinherited,
+             or the school search and the group cascade would disable the column menu too. #}
           <u-form
             id="filter-form"
             grow
@@ -32,7 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
             hx-swap="outerHTML"
             hx-indicator="#results-region"
             hx-sync="#results-column:replace"
-            hx-disinherit="hx-select hx-indicator hx-include hx-sync"
+            hx-disabled-elt="#column-picker button"
+            hx-disinherit="hx-select hx-indicator hx-include hx-sync hx-disabled-elt"
           >
               <u-vstack gap="lg" grow align="stretch" justify="start">
                   <u-card tone>
@@ -530,6 +533,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 
   function renderedColumns() {
     return document.querySelector("#user-rows [data-columns]")?.dataset.columns
+  }
+
+  // Apply on the ticks the table already shows would only fetch the same rows again.
+  // Both name the columns in the table's order (presentation._USER_COLUMNS).
+  function columnsChanged() {
+    return pickedColumns(document.getElementById("column-menu")) !== renderedColumns()
   }
 
   function pickedColumns(picker) {
