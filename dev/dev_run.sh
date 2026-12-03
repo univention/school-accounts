@@ -108,7 +108,6 @@ run_task() {
     --tracing retain-on-failure \
     --output "/src/.cache/test-results" \
     -m "e2e" \
-    --base_url "$E2E_BASE_URL" \
     --cerbos_url "$E2E_CERBOS_URL" \
     --kelvin_url "$E2E_KELVIN_URL" \
     .

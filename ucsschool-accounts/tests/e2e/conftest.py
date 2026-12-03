@@ -51,11 +51,6 @@ class KelvinPorts:
 
 
 @pytest.fixture(scope="session")
-def base_url(pytestconfig: pytest.Config) -> str:
-    return cast(str, pytestconfig.getoption("base_url"))
-
-
-@pytest.fixture(scope="session")
 def cerbos_url(pytestconfig: pytest.Config) -> str:
     return cast(str, pytestconfig.getoption("cerbos_url"))
 

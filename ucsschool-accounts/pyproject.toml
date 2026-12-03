@@ -54,10 +54,10 @@ keycloak-provisioning = "keycloak_provisioning.cli.main:run_script"
 # univention/dev/education/school-accounts#257
 test = [
     "nest-asyncio>=1.6.0",
-    "pytest>=7.4.4",
+    "pytest>=9.2.0",
     "pytest-cov>=4.1.0",
     "httpx>=0.29.0,<0.30.0",
-    "pytest-asyncio>=0.23.4",
+    "pytest-asyncio>=1.5.0",
     "pytest-mock>=3.12.0",
     "faker>=24.2.0",
     "pytest-playwright>=0.7.0",
@@ -133,6 +133,7 @@ source_pkgs = [
     ]
 
 [tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "e2e: marks tests as e2e tests (deselect with '-m \"not e2e\"')",
     "frontend: marks browser-driven frontend tests, which need a running deployment (deselect with '-m \"not frontend\"')",

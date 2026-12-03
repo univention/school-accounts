@@ -402,7 +402,6 @@ env SSL_CERT_FILE=../dev/local/ca-bundle.crt \
     KELVIN_PERSISTENCE_ADAPTER__USERNAME=Administrator \
     KELVIN_PERSISTENCE_ADAPTER__PASSWORD=univention \
   uv run pytest -m "e2e" \
-    --base_url "https://primary.ucsschool.test/univention/ucsschool/ucsschool-accounts" \
     --kelvin_url primary.ucsschool.test \
     --cerbos_url localhost:3593
 ```
@@ -429,7 +428,6 @@ SSL_CERT_FILE=/src/dev/local/ca-bundle.crt
 ```
 
 ```shell
-E2E_BASE_URL="https://primary.ucsschool.test/univention/ucsschool/ucsschool-accounts" \
 E2E_CERBOS_URL="cerbos:3593" \
 E2E_KELVIN_URL="primary.ucsschool.test" \
 dev/dev_run.sh task pytest-e2e

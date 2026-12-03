@@ -424,7 +424,7 @@ beyond having `docker` (>= 25) installed.
   - `pytest` — unit/integration tests (excludes the `e2e`- and `frontend`-marked tests); forwards
     any further arguments to pytest, e.g. `dev/dev_run.sh task pytest --pdb`.
   - `pytest-e2e` — Playwright-backed backend e2e tests against a real deployed environment; requires
-    `E2E_BASE_URL`, `E2E_CERBOS_URL`, `E2E_KELVIN_URL` and resolvable domain names (see
+    `E2E_CERBOS_URL`, `E2E_KELVIN_URL` and resolvable domain names (see
     [README.md](README.md#running-e2e-tests-for-the-backend)). Not runnable standalone locally.
   - `pytest-frontend` — Playwright-driven UI tests against a running deployment; defaults to the
     `dev-server` stack, so start that first. `FRONTEND_BASE_URL` points it at an installed system,
@@ -570,7 +570,7 @@ no access token is stored) rather than restating what the code does.
   visibility or rendering logic.
 - **Adapter tests** (`tests/adapters/`): one file per adapter; test the adapter in isolation.
 - **e2e tests** (`tests/e2e/`, marked `e2e`, excluded by default via `-m "not e2e"`): require a live
-  deployed environment (`E2E_BASE_URL` etc.) — do not expect these to run in a normal dev loop.
+  deployed environment (`E2E_KELVIN_URL` etc.) — do not expect these to run in a normal dev loop.
 - **frontend tests** (`tests/frontend/`, marked `frontend`, excluded the same way): the only
   browser-level coverage there is. They drive whatever `--base-url` names and import nothing from
   the application, so the same suite runs against the dev stack, the stack CI provisions, and an
