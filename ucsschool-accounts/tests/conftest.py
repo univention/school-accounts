@@ -6,15 +6,12 @@ from pathlib import Path
 from typing import Callable
 from unittest.mock import AsyncMock, MagicMock
 
-import nest_asyncio
 import pytest
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
 from ucsschool_accounts.adapters.users import FileUsersPersistenceAdapter
 from ucsschool_accounts.errors import PasswordResetRejectedError
-
-nest_asyncio.apply()
 
 
 def pytest_configure(config: pytest.Config):

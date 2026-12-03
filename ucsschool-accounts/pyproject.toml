@@ -53,7 +53,6 @@ keycloak-provisioning = "keycloak_provisioning.cli.main:run_script"
 # The production image installs this group, as tests run in it:
 # univention/dev/education/school-accounts#257
 test = [
-    "nest-asyncio>=1.6.0",
     "pytest>=9.2.0",
     "pytest-cov>=4.1.0",
     "httpx>=0.29.0,<0.30.0",

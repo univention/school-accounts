@@ -453,7 +453,8 @@ class TestCerbosPermissionsAdapter:
         adapter._settings = settings
         assert adapter.settings == settings
 
-    def test_client(self, configured_adapter: CerbosPermissionsAdapter):
+    @pytest.mark.asyncio
+    async def test_client(self, configured_adapter: CerbosPermissionsAdapter):
         assert configured_adapter._client is None
         assert configured_adapter.client is not None
 
