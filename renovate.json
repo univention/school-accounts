@@ -4,5 +4,11 @@
   "dependencyDashboardApproval": false,
   "extends": [
     "local>univention/dev/tooling/ci-components//templates/renovate/default.json"
-  ]
+  ],
+  "gitlabci": {
+    "description": "The manager follows a top-level 'include: local' but not a child pipeline's 'trigger: include', so it never saw '.gitlab-ci/docs.yml' and left its component version behind.",
+    "managerFilePatterns": [
+      "/(^|/)\\.gitlab-ci/.+\\.ya?ml$/"
+    ]
+  }
 }
