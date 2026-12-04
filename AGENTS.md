@@ -618,8 +618,9 @@ no access token is stored) rather than restating what the code does.
   under `dev/local/` (git-ignored, e.g. downloaded CA certs). Never commit real secrets into
   `dev/.env.example` — it only holds dev-safe placeholder values (`dev-cookie-secret-change-me`, etc.).
 - **`*.license` sidecar files**: required by the `reuse` tool for any file it can't auto-annotate
-  (JSON fixtures, binary assets, `.po` files). Generate with `dev/dev_run.sh task reuse`; if reuse
-  still fails afterward, create the `.license` file by hand following the existing ones' format.
+  (JSON fixtures, binary assets, `.po` files). `git add` the new files, then generate with
+  `dev/dev_run.sh task reuse`; if reuse still fails afterward, create the `.license` file by hand
+  following the existing ones' format.
 - `ucsschool-accounts/uv.lock` is managed by `uv` and checked by a pre-commit `uv-lock` hook — don't edit by hand. To add a dependency, run
   `uv add <package>` inside the relevant package directory, which updates that package's
   `pyproject.toml` and lockfile together, instead of editing either file manually.

@@ -330,6 +330,10 @@ License annotations can be created with the following command:
 dev/dev_run.sh task reuse
 ```
 
+The task runs the `reuse-annotate` pre-commit hook,
+which sees only the files git tracks,
+so `git add` a new file before running it.
+
 If after this command the hook still fails, it means that the repo contains some files for which the tool does not know
 how to automatically add licensing information.
 In those cases you add the path of the file to first block of the `REUSE.toml`, if for some reason it still does not work.

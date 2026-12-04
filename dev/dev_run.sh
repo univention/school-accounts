@@ -21,7 +21,7 @@ prod-server: Starts the production docker image
 cerbos-server: Starts a local Cerbos server for manually testing the policies or running CerbosPermissionsAdapter against a real PDP. (not wired into dev-server or prod-server yet, so start it separately)
 cerbos-compile: Lints and tests the Cerbos policies via \`cerbos compile\`.
 sphinx: Starts the live server for the manual.
-reuse: runs reuse for license annotations.
+reuse: Adds missing license annotations through the reuse-annotate pre-commit hook, to tracked files only, so \`git add\` new files first.
 pytest: Runs the pytests for the app.
 pytest-e2e: Runs pytest end to end tests.
 pytest-frontend: Runs the Playwright frontend tests against a running dev-server.
