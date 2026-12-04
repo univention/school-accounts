@@ -17,7 +17,7 @@ JUNIT_GLOB = "*junit.xml"
 
 
 def count_errors(junit_file: pathlib.Path) -> int:
-    tree = ET.parse(junit_file)  # noqa: S314
+    tree = ET.parse(junit_file)
     root = tree.getroot()
     testsuites = root.findall("testsuite") if root.tag == "testsuites" else [root]
     return sum(

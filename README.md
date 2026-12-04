@@ -45,7 +45,7 @@ This is the repository for the new School Accounts app.
 ### Prerequisites
 
 To develop the School Accounts app you just need [docker](https://www.docker.com/).
-Installation instructions for Ubuntu can be found [here](https://docs.docker.com/engine/install/ubuntu/).
+For Ubuntu, follow [Install Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/).
 You must have at least Docker version 25.
 
 ### Gitlab Pipeline

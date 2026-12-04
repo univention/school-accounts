@@ -20,7 +20,7 @@ import re
 from itertools import zip_longest
 
 
-class LooseVersion:  # noqa: PLW1641
+class LooseVersion:
     RE_COMPONENT_SEPARATOR = re.compile(r"(\d+ | [a-z]+ | [A-Z]+)", re.VERBOSE)
 
     def __init__(self, version: LooseVersion | str):
