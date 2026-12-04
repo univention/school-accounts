@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Univention GmbH
 # SPDX-License-Identifier: AGPL-3.0-only
 
-FROM gitregistry.knut.univention.de/univention/dev/projects/ucs-base-image/ucs-base-527:0.24.5@sha256:ea7a4e49b0e9380901af1a3a6ffb49e50a1f952eb483f3628f75c84a98c09ee6
+FROM gitregistry.knut.univention.de/univention/dev/projects/ucs-base-image/ucs-base-527:0.25.1@sha256:a6d1a0de243c8c134d85fd84b0ecec3cef3d02269e3472079fbc6a2b0a3621c8
 LABEL description="Development image for ucsschool-users-management"
 
 EXPOSE 8000

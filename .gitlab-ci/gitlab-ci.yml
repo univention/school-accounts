@@ -98,8 +98,8 @@ variables:
   DEV_IMAGE_TAG: $CI_REGISTRY_IMAGE/$DEV_IMAGE_NAME:$CI_COMMIT_REF_SLUG
   PRE_COMMIT_HOME: .cache/pre-commit-home
   UV_CACHE_DIR: .cache/uv
-  # Keep in sync with the version/checksum used in dev/docker-compose.yaml and
-  # docker/pre_commit/check_cerbos_policies.sh.
+  # Keep in sync with the cerbos image in dev/docker-compose.yaml. Both pin the Cerbos of the
+  # oldest univention-guardian release we support, which compiles the policies in production.
   CERBOS_VERSION: "0.54.0"
   CERBOS_TARBALL_SHA256: "68ce48355cf1df125da9ff2b6c0b07d35781155d3aa1707707c381c2e454f156"
 
@@ -134,7 +134,7 @@ build_appcenter_files:
 
 build_changelog_html:
   stage: prepare
-  image: gitregistry.knut.univention.de/univention/dev/docs/sphinx-docker/base@sha256:f4ae0cd320a7752163d5677e47d0bfbc44255cdc810c7b62ae854b7245294946
+  image: gitregistry.knut.univention.de/univention/dev/docs/sphinx-docker/base@sha256:5669280a5652c2a905d7464fefa8e78d5d10c7bc6d308c2e105ab53ba992e1bd
   script:
     - pip install lxml
     - ./appcenter-management/scripts/build-changelog-html
@@ -264,7 +264,7 @@ accounts-frontend-test:
   image: $DEV_IMAGE_TAG
   services:
     # Keep in sync with dev/Keycloak.Dockerfile.
-    - name: gitregistry.knut.univention.de/univention/dev/projects/keycloak/keycloak-app/keycloak:26.7.4-nubus1@sha256:f7ce4d5346d494502e281607959767b657918f57dc01fa8d39b0a98661098bff
+    - name: gitregistry.knut.univention.de/univention/dev/projects/keycloak/keycloak-app/keycloak:26.8.2-nubus1@sha256:5c1e559c6948f9bed3e37a584fa829580267d182b630216949a39fc0b3a60e83
       alias: keycloak
       command: ["start"]
       variables:

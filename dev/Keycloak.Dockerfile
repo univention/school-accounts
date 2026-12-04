@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2024-2026 Univention GmbH
 # SPDX-License-Identifier: AGPL-3.0-only
 
-FROM artifacts.software-univention.de/nubus/images/keycloak:26.7.4-nubus2@sha256:6a4a2da058ae28dce96c8b43663dd5faf2a0f1b290cc0c5e688156c6681bb5f4
+FROM artifacts.software-univention.de/nubus/images/keycloak:26.8.2-nubus2@sha256:70da3473e0dcbfe320e55661dcf985e85efb817f3ac346d23a261bca90618980
 USER 1000
 
 # Configure a database vendor. Problem with dev-mem, set to default dev-file
