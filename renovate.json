@@ -18,6 +18,13 @@
       "matchPackageNames": [
         "ghcr.io/cerbos/cerbos"
       ]
+    },
+    {
+      "description": "An application, not a library: raising the lower bound gives a major update its own merge request instead of only moving the lock file.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "rangeStrategy": "bump"
     }
   ],
   "pyenv": {
