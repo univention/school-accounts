@@ -11,6 +11,15 @@
       "/(^|/)\\.gitlab-ci/.+\\.ya?ml$/"
     ]
   },
+  "packageRules": [
+    {
+      "description": "The cerbos image in 'dev/docker-compose.yaml' pins the Cerbos of the oldest univention-guardian release School Accounts supports, which compiles the policies in production. A Cerbos release does not change that version, so it moves by hand, with 'CERBOS_VERSION' in '.gitlab-ci/gitlab-ci.yml', when School Accounts starts to require a newer Guardian.",
+      "enabled": false,
+      "matchPackageNames": [
+        "ghcr.io/cerbos/cerbos"
+      ]
+    }
+  ],
   "pyenv": {
     "description": "'ucsschool-accounts/.python-version' names the Python the ucs-base-python image ships, which uv must build the production venv on. The manager reads it as the 'python' Docker tag and proposes newer releases, which the image lacks: uv then downloads one, and 'uv sync' fails on dependencies without a wheel for it.",
     "enabled": false
