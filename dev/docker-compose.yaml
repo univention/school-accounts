@@ -72,7 +72,7 @@ services:
       - "--set=audit.enabled=true"
       - "--set=audit.backend=file"
   proxy:
-    image: traefik:v2.11
+    image: traefik:v3.8
     container_name: ucsschool-accounts-proxy
     hostname: ucsschool-accounts-proxy
     command:
