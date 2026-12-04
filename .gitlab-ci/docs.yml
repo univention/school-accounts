@@ -7,7 +7,7 @@ stages:
   - production
 
 include:
-  - component: $CI_SERVER_FQDN/univention/dev/tooling/ci-components/sphinx-docs@2.27.1
+  - component: $CI_SERVER_FQDN/univention/dev/tooling/ci-components/sphinx-docs@2.29.0
     inputs:
       docs_dir: "docs/ucsschool-accounts"
       doc_target_name: "ucsschool-accounts"
