@@ -11,6 +11,7 @@
       "/(^|/)\\.gitlab-ci/.+\\.ya?ml$/"
     ]
   },
+  "ignorePaths": [],
   "packageRules": [
     {
       "description": "The cerbos image in 'dev/docker-compose.yaml' pins the Cerbos of the oldest univention-guardian release School Accounts supports, which compiles the policies in production. A Cerbos release does not change that version, so it moves by hand, with 'CERBOS_VERSION' in '.gitlab-ci/gitlab-ci.yml', when School Accounts starts to require a newer Guardian.",
