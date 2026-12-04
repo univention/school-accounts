@@ -10,5 +10,9 @@
     "managerFilePatterns": [
       "/(^|/)\\.gitlab-ci/.+\\.ya?ml$/"
     ]
+  },
+  "pyenv": {
+    "description": "'ucsschool-accounts/.python-version' names the Python the ucs-base-python image ships, which uv must build the production venv on. The manager reads it as the 'python' Docker tag and proposes newer releases, which the image lacks: uv then downloads one, and 'uv sync' fails on dependencies without a wheel for it.",
+    "enabled": false
   }
 }
